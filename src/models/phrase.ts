@@ -116,11 +116,10 @@ const promptOf = ({ round, slots, bank, asked }: Phrasing): string =>
     json(asked),
   ].join('\n\n');
 
-/** The `phrase` call, on the frontier model `model`. */
+/** The `phrase` call, on the frontier model `reach` names. */
 export const phraseOn =
-  (engine: Engine, model: string) =>
+  (engine: Engine, reach: Reach) =>
   async (input: Phrasing): Promise<Read<readonly Phrased[]>> => {
-    const reach: Reach = { provider: 'anthropic', model };
     const read = await ask({ engine, ...reach, id: 'phrase', system: SYSTEM, schema: roundFor(input.round) }, promptOf(input));
     return read.ok ? { ok: true, value: read.value.questions.map(({ slots, text, options, recommended }) => ({ slots, text, options, recommended })) } : read;
   };

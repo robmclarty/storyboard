@@ -29,7 +29,7 @@ interview has been run yet, so the system prompts are first drafts.
 ## Running an interview
 
 The easiest way is from Claude Code. Put `storyboard` on your PATH (from this repo, `pnpm build`
-then `pnpm link --global`), load the plugin with `claude --plugin-dir <this repo>`, set the four
+then `pnpm link --global`), load the plugin with `claude --plugin-dir <this repo>`, set the
 settings below, and in the project's folder type `/storyboard:storyboard`. The skill asks each
 question as it's given, with `AskUserQuestion` for the menus and intake's open questions in plain
 chat, sends your answers back word for word, and plays the draft back a chunk at a time. It never
@@ -39,14 +39,24 @@ From a terminal, `storyboard turn` runs one turn of the interview and stops wher
 project's folder, or name one with `--dir`. The session's files go in `.storyboard/<slug>/`, and
 the slug is the folder's name unless you give one.
 
-It needs a local model on Ollama and Anthropic's API:
+It needs a local model on Ollama, and a frontier model. By default it reaches the frontier model
+through the `claude` command on your Claude login, so it needs no key. It runs `claude` with no
+tools, so the model can only answer and never reads the project:
 
 ```bash
 export STORYBOARD_LOCAL_MODEL=qwen3.6:35b
 export OLLAMA_HOST=mini.local
-export STORYBOARD_FRONTIER_MODEL=claude-opus-5-5
-export ANTHROPIC_API_KEY=…
+export STORYBOARD_FRONTIER_MODEL=opus
 ```
+
+`STORYBOARD_FRONTIER_PROVIDER` chooses another provider, and `STORYBOARD_FRONTIER_MODEL` then
+takes that provider's ids:
+
+| `STORYBOARD_FRONTIER_PROVIDER` | Reaches | Model, for example | Key |
+| --- | --- | --- | --- |
+| `claude-cli` (the default) | The `claude` command, on your login | `opus` | None |
+| `anthropic` | Anthropic's API | `claude-opus-5-5` | `ANTHROPIC_API_KEY` |
+| `openrouter` | OpenRouter's API | `anthropic/claude-opus-5.5` | `OPENROUTER_API_KEY` |
 
 The first call asks intake's three questions. Each later call takes your answers on stdin, as a
 JSON object keyed by the ids it showed, and shows the next round:

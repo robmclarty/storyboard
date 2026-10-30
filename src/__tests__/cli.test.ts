@@ -7,26 +7,28 @@ import { make_stub_engine } from 'fascicle/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { live, run, type Io, type Shell } from '../cli.js';
-import { modelsOn } from '../models/index.js';
+import { modelsOn, type Settings } from '../models/index.js';
 
 // The CLI's own work: its arguments, stdin, settings and output. The interview itself is the e2e
 // test's. No call here reaches a model: the shell's models run on a stub engine with no replies, so
 // a call that reached one would fail.
 
+/** The settings for the default provider, the claude CLI, which takes no key. */
 const ENV = {
   STORYBOARD_LOCAL_MODEL: 'qwen-test:1b',
   OLLAMA_HOST: 'mini.local',
   STORYBOARD_FRONTIER_MODEL: 'claude-test-1',
-  ANTHROPIC_API_KEY: 'sk-test',
 };
 
 let cwd = '';
 let disposed = 0;
+let opened: Settings[] = [];
 
-/** A shell whose models can't answer, counting how often they're let go. */
+/** A shell whose models can't answer, counting how often they're let go and keeping the settings they were opened with. */
 const shell: Shell = {
-  models: () => {
-    const models = modelsOn(make_stub_engine([]), { local: 'qwen-test:1b', frontier: 'claude-test-1' });
+  models: (settings) => {
+    opened.push(settings);
+    const models = modelsOn(make_stub_engine([]), { local: 'qwen-test:1b', frontier: settings.frontier });
     return {
       ...models,
       dispose: async () => {
@@ -60,6 +62,7 @@ const capture = async (argv: readonly string[], { stdin = '', env = ENV }: { std
 beforeEach(async () => {
   cwd = await mkdtemp(join(tmpdir(), 'storyboard-cli-'));
   disposed = 0;
+  opened = [];
 });
 
 afterEach(async () => {
@@ -72,7 +75,10 @@ describe('run', () => {
     expect(code).toBe(0);
     expect(stdout).toContain('Usage:');
     expect(stdout).toContain('storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept]');
+    expect(stdout).toContain('STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter');
     expect(stdout).toContain('STORYBOARD_FRONTIER_MODEL');
+    expect(stdout).toContain('OPENROUTER_API_KEY');
+    expect(stdout).toContain('claude-cli runs the claude command on your Claude login, with no tools, so it needs no key.');
     expect(stderr).toBe('');
   });
 
@@ -99,6 +105,19 @@ describe('storyboard turn', () => {
     expect(disposed).toBe(1);
   });
 
+  test('opens the models on the claude CLI by default, with no key', async () => {
+    expect((await capture(['turn'])).code).toBe(0);
+    expect(opened.map((settings) => settings.frontier)).toEqual([{ provider: 'claude-cli', model: 'claude-test-1' }]);
+  });
+
+  test.each([
+    ['anthropic', 'ANTHROPIC_API_KEY'],
+    ['openrouter', 'OPENROUTER_API_KEY'],
+  ])('opens the models on %s with its key', async (provider, key) => {
+    expect((await capture(['turn'], { env: { ...ENV, STORYBOARD_FRONTIER_PROVIDER: provider, [key]: 'sk-test' } })).code).toBe(0);
+    expect(opened.map((settings) => settings.frontier)).toEqual([{ provider, model: 'claude-test-1', key: 'sk-test' }]);
+  });
+
   test('takes the slug and the project folder it is given, the folder against where it runs', async () => {
     await mkdir(join(cwd, 'plans'));
     expect((await capture(['turn', 'inkwell', '--dir', 'plans'])).code).toBe(0);
@@ -113,11 +132,21 @@ describe('storyboard turn', () => {
   });
 
   test('exits 2 naming every model setting that is missing, before it writes anything', async () => {
-    const { code, stdout, stderr } = await capture(['turn'], { env: { OLLAMA_HOST: 'mini.local', STORYBOARD_LOCAL_MODEL: 'q' } });
+    const env = { OLLAMA_HOST: 'mini.local', STORYBOARD_LOCAL_MODEL: 'q', STORYBOARD_FRONTIER_PROVIDER: 'anthropic' };
+    const { code, stdout, stderr } = await capture(['turn'], { env });
     expect([code, stdout]).toEqual([2, '']);
     expect(stderr).toContain('storyboard: storyboard needs these settings in the environment:');
     expect(stderr).toContain('STORYBOARD_FRONTIER_MODEL');
     expect(stderr).toContain('ANTHROPIC_API_KEY');
+    expect(stderr).not.toContain('OPENROUTER_API_KEY');
+    expect(await readdir(cwd)).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  test('exits 2 on a provider outside the three, naming them', async () => {
+    const { code, stderr } = await capture(['turn'], { env: { ...ENV, STORYBOARD_FRONTIER_PROVIDER: 'bedrock' } });
+    expect(code).toBe(2);
+    expect(stderr).toBe('storyboard: STORYBOARD_FRONTIER_PROVIDER is "bedrock", and storyboard reaches the frontier model through one of: claude-cli, anthropic, openrouter\n');
     expect(await readdir(cwd)).toEqual([]);
   });
 
@@ -153,8 +182,12 @@ describe('storyboard turn', () => {
     expect(stderr).toContain('Usage:');
   });
 
-  test('the live shell builds the real models without reaching one', async () => {
-    const models = live.models({ local: { host: 'http://mini.local:11434', model: 'q' }, frontier: { key: 'sk-test', model: 'c' } });
+  test.each<Settings['frontier']>([
+    { provider: 'claude-cli', model: 'opus' },
+    { provider: 'anthropic', model: 'c', key: 'sk-test' },
+    { provider: 'openrouter', model: 'c', key: 'sk-test' },
+  ])('the live shell builds the real models on $provider without reaching one', async (frontier) => {
+    const models = live.models({ local: { host: 'http://mini.local:11434', model: 'q' }, frontier });
     await models.dispose();
     expect(typeof live.now()).toBe('string');
   });

@@ -51,7 +51,7 @@ const classifying = (reply: unknown): { readonly models: Models; readonly prompt
       },
     },
   ]);
-  return { models: modelsOn(engine, { local: 'qwen-test:1b', frontier: 'claude-test-1' }), prompts };
+  return { models: modelsOn(engine, { local: 'qwen-test:1b', frontier: { provider: 'anthropic', model: 'claude-test-1' } }), prompts };
 };
 
 describe('intakeQuestions', () => {

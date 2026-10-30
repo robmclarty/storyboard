@@ -135,10 +135,9 @@ const promptOf = ({ work, size, slots, open, rubric, previous, corrections, find
 /** The most tokens a draft may take: a plan inside keyframes' 2000 words, as JSON, with room to spare. */
 const TOKENS = 16_000;
 
-/** The `draft` call, on the frontier model `model`. */
+/** The `draft` call, on the frontier model `reach` names. */
 export const draftOn =
-  (engine: Engine, model: string) =>
+  (engine: Engine, reach: Reach) =>
   (input: Drafting): Promise<Read<Drafted>> => {
-    const reach: Reach = { provider: 'anthropic', model };
     return ask({ engine, ...reach, id: 'draft', system: SYSTEM, schema: draftFor(input.open), max_tokens: TOKENS }, promptOf(input));
   };

@@ -75,11 +75,10 @@ const promptOf = ({ slots, said }: Interpreting): string =>
     json(said),
   ].join('\n\n');
 
-/** The `interpret` call, on the frontier model `model`. */
+/** The `interpret` call, on the frontier model `reach` names. */
 export const interpretOn =
-  (engine: Engine, model: string) =>
+  (engine: Engine, reach: Reach) =>
   async (input: Interpreting): Promise<Read<readonly Update[]>> => {
-    const reach: Reach = { provider: 'anthropic', model };
     const schema = updatesFor(input.slots.map((slot) => slot.id));
     const read = await ask({ engine, ...reach, id: 'interpret', system: SYSTEM, schema }, promptOf(input));
     return read.ok ? { ok: true, value: read.value.updates } : read;

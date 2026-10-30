@@ -46,12 +46,19 @@ answers, it shows what's waiting again.
   --done           stop asking and draft now
   --accept         write the draft to <project>/keyframes.md, when its check is clean
 
-It needs four settings in the environment:
+It reaches a local model on Ollama, and a frontier model through the provider you choose. It
+reads these settings from the environment:
 
-  STORYBOARD_LOCAL_MODEL     the local model, such as qwen3.6:35b
-  OLLAMA_HOST                where Ollama runs, such as mini.local
-  STORYBOARD_FRONTIER_MODEL  the frontier model, such as claude-opus-5-5
-  ANTHROPIC_API_KEY          the key for Anthropic's API
+  STORYBOARD_LOCAL_MODEL        the local model, such as qwen3.6:35b
+  OLLAMA_HOST                   where Ollama runs, such as mini.local
+  STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter
+  STORYBOARD_FRONTIER_MODEL     the frontier model, in that provider's ids: such as opus for
+                                claude-cli, claude-opus-5-5 for anthropic, or
+                                anthropic/claude-opus-5.5 for openrouter
+  ANTHROPIC_API_KEY             the key for Anthropic's API, for anthropic alone
+  OPENROUTER_API_KEY            the key for OpenRouter's API, for openrouter alone
+
+claude-cli runs the claude command on your Claude login, with no tools, so it needs no key.
 
 Exit codes:
   0  success

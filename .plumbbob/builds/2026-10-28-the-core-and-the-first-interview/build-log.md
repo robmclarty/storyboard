@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The core and the first interview
 
-**Current step:** 12 — feat(front): drive the first interview from the Claude Code skill
+**Current step:** 15 — feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -34,9 +34,10 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 9. feat(flow): run intake and the asking turns through the models
 - ☑ 10. feat(draft): draft, check and play back, then write on accept
 - ☑ 11. feat(cli): run one interview turn from the command line
-- ☐ 12. feat(front): drive the first interview from the Claude Code skill
+- ☑ 12. feat(front): drive the first interview from the Claude Code skill
 - ☐ 13. docs(research): record the keyframes redraft against the original
 - ☑ 14. feat(brief): stamp each log entry with the call that wrote it
+- ☐ 15. feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
 
 ## Park list
 
@@ -46,6 +47,8 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 
 - [x] Stamp each answers.jsonl entry with the number of the storyboard turn call that wrote it, so the log stays one line per event but groups into one exchange per call (the range 1 stop's call on D11)
 - [x] Tell the draft model keyframes' budgets (60 words an item, 7 principles, 12 constraints, 20 decisions, 12 taste, 10 open questions, 10 ideas, 2000 words), since over-budget fails --strict and the emitter doesn't trim
+- [x] Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle
+- [ ] test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for
 
 ## Harvest  *(run `/plumbbob:harvest` at each step boundary, after green)*
 
@@ -67,6 +70,8 @@ Harvest results this boundary:
 - **blocker**: park 1 · Stamp each answers.jsonl entry with the number of the storyboard turn call that wrote it, so the log stays one line per event but groups into one exchange per call (the range 1 stop's call on D11) → D11 as landed is bent, and the log format must settle before the store and the flow write it
 - 2026-10-29, at the step 5 boundary: 1 parked idea, classified.
 - **tangent**: park 2 · Tell the draft model keyframes' budgets (60 words an item, 7 principles, 12 constraints, 20 decisions, 12 taste, 10 open questions, 10 ideas, 2000 words), since over-budget fails --strict and the emitter doesn't trim → the plan isn't wrong, since step 7's rubric or step 8's draft prompt can carry the budgets inside their own seams
+- 2026-10-30, at range 3 of 5's stop: 1 parked idea, classified.
+- **blocker**: park 3 · Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle → the live redraft at this stop can't run on the subscription until the frontier provider is a setting
 
 ## Log
 
@@ -510,3 +515,79 @@ folder, so it rides the branch into the PR.)*
 - 2026-10-30 — step 9 checkpointed · efd6be9f5 — feat(flow): run intake and the asking turns through the models (5m)
 - 2026-10-30 — step 10 checkpointed · d3b3606ab — feat(draft): draft, check and play back, then write on accept (1 drift, 6m)
 - 2026-10-30 — step 11 checkpointed · 8149f04b6 — feat(cli): run one interview turn from the command line (3m)
+- 2026-10-30 — step 12 checkpointed · 057bdf6f3 — feat(front): drive the first interview from the Claude Code skill (3m)
+- 2026-10-30 — range 3 of 5's stop recorded — the live redraft, which only you can run: set the keys, wake the mini, and answer as keyframes' owner into the scratch directory ([D15 (redraft-keyframes)](intent.md#d15))
+
+  **Summary**: Range 3 connects the core to real models and to a person, and the first interview now runs end to end offline. `src/models/` is the one door to a model: one fascicle engine with Ollama and Anthropic on the native transport, and four calls, each holding its reply to a zod schema built from what the call was given (step 8). `src/flow.ts` runs one `storyboard turn` call, through intake, the classification and the asking rounds (step 9), and then the draft: emitted, staged, checked, sent back once when it fails, played back a chunk at a time, corrected, redrafted, and accepted only when `keyframes check --strict` is clean (step 10). `storyboard turn` puts that on the command line (step 11), and `skills/storyboard/SKILL.md` drives it from Claude Code, its JSON pinned by a contract test (step 12). No live model has been called through it yet: that's the stop.
+
+  1. Step 10 landed a hair off its seam, with a path on the store and one test line outside it
+  2. A reply to a chunk goes under the chunk's id, and a blank one passes it
+  3. Every model reply is held to a schema built from what the call was given
+  4. The redraft needs `storyboard` on your PATH and the four settings
+  5. Three choices are cheap to change before the live run
+
+  **Readout**:
+
+  ```text
+  steps        5 of 5 landed
+               - 8 2a6042b · 9 efd6be9 · 10 d3b3606 · 11 8149f04 · 12 057bdf6
+  check        green: 3 of 10 checks, 5 landings · without 7 others
+  done-when    met
+  decisions    honored
+               - D1 (interpreted-answers)
+               - D2 (draft-as-data)
+               - D4 (clean-to-accept)
+               - D7 (native-transports)
+               - D8 (three-deps)
+               - D9 (models-injected)
+               - D10 (one-turn-command)
+               - D14 (skill-first)
+               - D16 (model-sets-status)
+               - D18 (open-becomes-question)
+               - D19 (corrections-as-entries)
+               - D20 (four-sizes)
+  constraints  9 of 9 honored
+  seam         strayed: 2 paths outside step 10's seam
+               - src/store.ts
+               - test/integration/asking.test.ts
+  diff         +3442 -120 across 36 files
+               - README.md +42 -4
+               - bin/storyboard.js +32 -6
+               - docs/architecture.md +19 -13
+               - package.json +3 -1
+               - pnpm-lock.yaml +64 -0
+               - skills/storyboard/SKILL.md +100 -12
+               - src/__tests__/cli.test.ts +133 -15
+               - and 29 more
+  spent        31 min · green first run at every landing · 1 drift warning
+  ```
+
+  **Verdict**: ◐ A hair off (seam strayed)
+
+  **Harvested**: 1 of 3 parked ideas open
+
+  | Park | What it is | Why it matters | Lean |
+  | --- | --- | --- | --- |
+  | P3 · A choice of frontier provider | Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle | D7 (native-transports) fixes Anthropic's API with a key, and you want your Claude login, or another route to Claude | blocker: the live redraft at this stop can't run on the subscription until the frontier provider is a setting |
+
+  **Recommendation**: Make P3 a step of its own before the live redraft: a `STORYBOARD_FRONTIER_PROVIDER` setting that picks `claude-cli` (your login, the default), `anthropic` (an API key) or `openrouter` (its key), with `STORYBOARD_FRONTIER_MODEL` in that provider's own ids. All three run on fascicle without an AI SDK, so D8 (three-deps) holds. Leave Bedrock out until you need it, since fascicle reaches it only through the AI SDK, which adds two packages and bends D8. The step changes D7 (native-transports), and has the map's model door take in the `claude` process fascicle starts for the CLI provider, run with no tools so it can't read the scratch folder (D15 (redraft-keyframes)).
+
+  **1.** Step 10 landed a hair off its seam, with a path on the store and one test line outside it
+
+  The accept checks the staged draft again, and on a later call than the one that staged it, so it needs the staged folder's path. Rather than have the flow rebuild the store's layout, `src/store.ts` gained `staged`, the folder `stage` writes to, which writes nothing; its test checks it. `test/integration/asking.test.ts` had pinned step 9's "drafting isn't built yet" stop after `--done`, so that one expectation now says `--done` drafts. Step 10 also closed a code fence that range 2's recorded review left open in the build log, since the docs check had started to fail on it. Steps 8, 9, 11 and 12 held their seams, and every step went green on its first checkpoint.
+
+  **2.** A reply to a chunk goes under the chunk's id, and a blank one passes it
+
+  D10 (one-turn-command) says answers come in keyed by question id, and doesn't say how a person passes a chunk of the draft. Each chunk is shown with an id, `chunk-<n>`, its place in the draft. A blank reply under that id passes it, any other text corrects it, and a call with no reply shows the chunk again, so a bare re-run never passes one by accident. A correction names its items by the plan's ids, such as `D3`, and those are read from its text, not by a model. The skill asks "What's wrong or missing?" with `AskUserQuestion`, so a pass is a pick, not my reading of "looks fine". If you'd rather have a `--pass` flag, it's a small change to the CLI and the skill.
+
+  **3.** Every model reply is held to a schema built from what the call was given
+
+  `interpret` can only name the slots it was handed, and its value is empty exactly when a slot is Missing. `phrase` can only ask about the round's slots, one question each, and a menu recommends one of its own options. `draft` needs a `because:` on every decision and exactly one question for each open slot. A reply that breaks any of these goes through the engine's one repair pass and then comes back as a refusal naming the call and the model, and the flow keeps nothing of it. An open question's lean always comes from the brief, never from the model. What's not tuned: the system prompts are first drafts, as the plan said; no effort level is set on the frontier model; the local model's thinking is left at Ollama's default; and the draft is allowed 16,000 tokens.
+
+  **4.** The redraft needs `storyboard` on your PATH and the four settings
+
+  From this repo, run `pnpm build` and then `pnpm link --global`. Set `STORYBOARD_LOCAL_MODEL` to the mini's model id, `OLLAMA_HOST` to the mini (a bare `mini.local` is read the way Ollama reads it, on port 11434), `STORYBOARD_FRONTIER_MODEL`, and `ANTHROPIC_API_KEY`. Then `mkdir -p ~/Projects/storyboard/scratch/keyframes`, start `claude --plugin-dir ~/Projects/storyboard/code/storyboard` there, and type `/storyboard:storyboard`. The session's `.storyboard/keyframes/answers.jsonl` holds every question asked, round by round, which is what step 13 needs. One note from my smoke test of the built bin: a call with a dummy key reached Anthropic's API and got a 401, which the CLI reported correctly. The gate itself stayed offline throughout.
+
+  **5.** Three choices are cheap to change before the live run
+
+  `src/flow.ts` awaits each step rather than composing fascicle's primitives, since one call is a straight line and a session spans calls through its files, so I changed the map's `flow` row from "the fascicle flow" to say so. The skill keeps `disable-model-invocation`, so you start an interview by typing the command, as plumbbob's skills do. And the plugin doesn't put `storyboard` on the PATH by itself, which is why section 4 starts with linking it.

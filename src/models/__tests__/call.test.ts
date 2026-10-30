@@ -1,4 +1,4 @@
-import { incomplete_generation_error, provider_auth_error, provider_error, rate_limit_error } from 'fascicle';
+import { claude_cli_error, incomplete_generation_error, provider_auth_error, provider_error, rate_limit_error } from 'fascicle';
 import { make_script_engine } from 'fascicle/testing';
 import { describe, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -34,6 +34,18 @@ describe('ask', () => {
     ['a model that could not be reached', { throw: new provider_error('fetch failed', { cause_kind: 'network' }) }, "it couldn't be reached: fetch failed"],
   ])('refuses %s, naming the call and its model', async (_, reply, said) => {
     expect(problemOf(await askWith(reply))).toContain(said);
+  });
+
+  test.each([
+    ['a claude CLI that is not logged in', new provider_auth_error('claude_cli', 'Invalid API key · Please run /login'), "the claude CLI isn't logged in: Invalid API key · Please run /login"],
+    ['a claude CLI that is not installed', new claude_cli_error('binary_not_found', "failed to spawn 'claude'"), "the claude CLI didn't answer (binary_not_found): failed to spawn 'claude'"],
+    ['a claude CLI that exited early', new claude_cli_error('subprocess_exit', 'exited with 1'), "the claude CLI didn't answer (subprocess_exit): exited with 1"],
+  ])('refuses %s, naming the call and its model', async (_, error, said) => {
+    const read = await ask(
+      { engine: make_script_engine([{ throw: error }]), provider: 'claude_cli', model: 'opus', id: 'probe', system: 'storyboard/probe', schema: SCHEMA },
+      'hello',
+    );
+    expect(problemOf(read)).toBe(`probe, on the frontier model opus: ${said}`);
   });
 
   test('refuses on the local model by its name', async () => {

@@ -1,4 +1,5 @@
 import {
+  claude_cli_error,
   incomplete_generation_error,
   model_step,
   provider_auth_error,
@@ -19,8 +20,17 @@ import type { Read } from '../brief/index.js';
 // schema, after the engine's one repair pass, comes back as a refusal, never as a value the edge
 // guessed at. So does a model that can't be reached. Anything else is a bug, and throws.
 
-/** Which model a call reaches, the local one or the frontier one, and the model's id. */
-export type Reach = { readonly provider: 'ollama' | 'anthropic'; readonly model: string };
+/**
+ * Which model a call reaches and the model's id: Ollama for the local model, and for the frontier
+ * one the provider the settings chose, by the name fascicle gives it (D21 (frontier-provider)).
+ */
+export type Reach = { readonly provider: 'ollama' | 'claude_cli' | 'anthropic' | 'openrouter'; readonly model: string };
+
+/**
+ * What every call on the claude CLI runs it with: no built-in tools and no MCP servers, so it can
+ * only answer, and never read the project (D21 (frontier-provider)).
+ */
+const NO_TOOLS = { claude_cli: { extra_args: ['--strict-mcp-config', '--tools', ''] } };
 
 /** One call to a model, as a `model_step` is configured. */
 type Call<T> = Reach & {
@@ -49,7 +59,10 @@ const problemOf = (error: unknown): string | undefined => {
     return `its reply stopped before it was whole (${error.finish_reason})`;
   }
   if (error instanceof provider_auth_error) {
-    return `the provider refused its key: ${error.message}`;
+    return error.provider === 'claude_cli' ? `the claude CLI isn't logged in: ${error.message}` : `the provider refused its key: ${error.message}`;
+  }
+  if (error instanceof claude_cli_error) {
+    return `the claude CLI didn't answer (${error.reason}): ${error.message}`;
   }
   if (error instanceof rate_limit_error) {
     return `the provider is limiting its rate: ${error.message}`;
@@ -66,7 +79,7 @@ const whereOf = ({ id, provider, model }: Reach & { readonly id: string }): stri
 
 /** Runs one call with `prompt` as its user message, giving the reply its schema holds it to. */
 export const ask = async <T>(call: Call<T>, prompt: string): Promise<Read<T>> => {
-  const step = model_step({ ...call, schema_repair_attempts: 1 });
+  const step = model_step({ ...call, schema_repair_attempts: 1, ...(call.provider === 'claude_cli' ? { provider_options: NO_TOOLS } : {}) });
   try {
     return { ok: true, value: await run(step, prompt, { install_signal_handlers: false }) };
   } catch (error) {
