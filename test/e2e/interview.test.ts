@@ -17,11 +17,11 @@ import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
 // models are the fake edge (D9 (models-injected)); the session lives only in its files between
 // calls, so replaying them at the end must give back the brief the last call left.
 
+/** The settings for the default provider, the claude CLI, which takes no key. */
 const ENV = {
   STORYBOARD_LOCAL_MODEL: 'qwen-test:1b',
   OLLAMA_HOST: 'mini.local',
   STORYBOARD_FRONTIER_MODEL: 'claude-test-1',
-  ANTHROPIC_API_KEY: 'sk-test',
 };
 
 /** The most calls an interview may take before the test calls it stuck. */

@@ -15,11 +15,11 @@ import { fakeModels, type FakeModels, type Script } from '../helpers/fake-models
 
 const SKILL = readFileSync(new URL('../../skills/storyboard/SKILL.md', import.meta.url), 'utf8');
 
+/** The settings for the default provider, the claude CLI, which takes no key. */
 const ENV = {
   STORYBOARD_LOCAL_MODEL: 'qwen-test:1b',
   OLLAMA_HOST: 'mini.local',
   STORYBOARD_FRONTIER_MODEL: 'claude-test-1',
-  ANTHROPIC_API_KEY: 'sk-test',
 };
 
 /** The skill's frontmatter fields, as `key: value` lines between the `---` fences. */
