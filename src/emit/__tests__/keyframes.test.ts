@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { emitKeyframes, type Draft } from '../index.js';
 
 type Item = Draft['items'][number];
+type Pointer = NonNullable<Item['heldBy']>[number];
+type Place = NonNullable<Item['paths']>[number];
 
 /** The text a draft emits; a draft that's refused fails the test. */
 const emit = (draft: Draft): string => {
@@ -20,6 +22,20 @@ const refused = (draft: Draft): string | undefined => {
 };
 
 const item = (section: Item['section'], slug: string, text: string, because: string | null = null): Item => ({ section, slug, text, because });
+
+const REVIEW: Pointer = { kind: 'review' };
+
+/** A file pointer, to the whole file unless it names text, and not planned unless it says so. */
+const file = (path: string, text: string | null = null, planned = false): Pointer => ({ kind: 'file', path, text, planned });
+
+/** A Map part's place, not planned unless it says so. */
+const place = (path: string, planned = false): Place => ({ path, planned });
+
+/** The lines of an emitted draft that holds only `items`, from its first item on. */
+const itemsOf = (...items: readonly Item[]): readonly string[] => {
+  const lines = emit({ ...DRAFT, items, open: [] }).split('\n');
+  return lines.slice(lines.findIndex((line) => line.startsWith('- ')), -1);
+};
 
 /** A small draft with an item in every section and two open slots. */
 const DRAFT: Draft = {
@@ -90,10 +106,30 @@ describe('emitKeyframes writes a draft in keyframes\' usual form', () => {
     expect(emit(structuredClone(DRAFT))).toBe(emit(DRAFT));
   });
 
-  test('a section with no items is left out, and there is never a Map, Scenarios or a pointer', () => {
+  test('a section with no items is left out, and an item with no pointers or paths has no line for them', () => {
     const text = emit({ ...DRAFT, items: [item('decisions', 'sqlite', 'One file.', 'easy.')], open: [] });
     expect(text.split('\n').filter((line) => line.startsWith('## '))).toEqual(['## Intent', '## Decisions']);
     expect(emit(DRAFT)).not.toMatch(/## (?:Map|Scenarios)|held-by:|paths:/);
+  });
+
+  test('a Map part and a Scenario take their places in keyframes\' order: Map after Principles, Scenarios after Constraints', () => {
+    const text = emit({
+      ...DRAFT,
+      items: [...DRAFT.items, item('scenarios', 'offline-edit', 'Someone edits on a plane, and the edit syncs on landing.'), item('map', 'sync', 'The sync worker.')],
+    });
+    expect(text.split('\n').filter((line) => line.startsWith('## '))).toEqual([
+      '## Intent',
+      '## Principles',
+      '## Map',
+      '## Constraints',
+      '## Scenarios',
+      '## Decisions',
+      '## Taste',
+      '## Questions',
+      '## Ideas',
+    ]);
+    expect(text).toContain('## Map\n\n- **M1 (sync)**: The sync worker.\n');
+    expect(text).toContain('## Scenarios\n\n- **S1 (offline-edit)**: Someone edits on a plane, and the edit syncs on landing.\n');
   });
 
   test('every slug is lowercase words joined by hyphens, accents dropped', () => {
@@ -152,6 +188,106 @@ describe('emitKeyframes writes a draft in keyframes\' usual form', () => {
   test('the Intent keeps its paragraphs, and stays prose even when it opens like a heading', () => {
     const text = emit({ ...DRAFT, intent: '\n\n# Not a heading.\n\n\n\nA second   paragraph\nover two lines.\n\n' });
     expect(text).toContain('## Intent\n\n\\# Not a heading.\n\nA second paragraph over two lines.\n\n## Principles');
+  });
+
+  test.each<readonly [string, Pointer, string]>([
+    ['review', REVIEW, 'review'],
+    ['a whole file', file('test/writes.test.ts'), 'file:test/writes.test.ts'],
+    ['a whole file, planned', file('test/writes.test.ts', null, true), 'file:test/writes.test.ts (new)'],
+    ['text in a file', file('test/writes.test.ts', 'only the sync worker writes'), 'file:test/writes.test.ts#"only the sync worker writes"'],
+    [
+      'text in a file, planned',
+      file('test/writes.test.ts', 'only the sync worker writes', true),
+      'file:test/writes.test.ts#"only the sync worker writes" (new)',
+    ],
+  ])('a Constraint held by %s gets a held-by line in its usual form', (_name, pointer, written) => {
+    expect(itemsOf({ ...item('constraints', 'one-writer', 'One writer.'), heldBy: [pointer] })).toEqual([
+      '- **C1 (one-writer)**: One writer.',
+      `  - held-by: ${written}`,
+    ]);
+  });
+
+  test('a Scenario says what holds it too, and several pointers are joined by commas, after its because', () => {
+    expect(
+      itemsOf({ ...item('scenarios', 'offline-edit', 'An edit on a plane syncs on landing.', 'planes.'), heldBy: [file('test/sync.test.ts', null, true), REVIEW] }),
+    ).toEqual(['- **S1 (offline-edit)**: An edit on a plane syncs on landing.', '  - because: planes.', '  - held-by: file:test/sync.test.ts (new), review']);
+  });
+
+  test('quoted text escapes its quotes and backslashes, and keeps its commas and spaces exactly', () => {
+    const [, held] = itemsOf({ ...item('constraints', 'quoted', 'Quoted.'), heldBy: [file('test/a.test.ts', 'says "hi",  then  C:\\dir', true)] });
+    expect(held).toBe('  - held-by: file:test/a.test.ts#"says \\"hi\\",  then  C:\\\\dir" (new)');
+  });
+
+  test('a Map part gets a paths line: files, directories ending in "/", each marked "(new)" when planned', () => {
+    expect(itemsOf({ ...item('map', 'api', 'The HTTP API.'), paths: [place('src/api/'), place('src/api/routes.ts', true)] })).toEqual([
+      '- **M1 (api)**: The HTTP API.',
+      '  - paths: src/api/, src/api/routes.ts (new)',
+    ]);
+  });
+
+  test('a path is written in its usual form, without "./", doubled slashes or spaces around it', () => {
+    const lines = itemsOf(
+      { ...item('map', 'api', 'The API.'), paths: [place(' ./src//api/ ')] },
+      { ...item('constraints', 'one-writer', 'One writer.'), heldBy: [file('./test//writes.test.ts', 'it')] },
+    );
+    expect(lines).toContain('  - paths: src/api/');
+    expect(lines).toContain('  - held-by: file:test/writes.test.ts#"it"');
+  });
+
+  test('a long list wraps between its entries at 100 columns, each wrapped line ending on its comma, and never inside one', () => {
+    const pointers = Array.from({ length: 6 }, (_, index) => file(`test/part-${index}.test.ts`, `the part ${index} test, by name`, true));
+    const lines = itemsOf({ ...item('constraints', 'many', 'Many.'), heldBy: pointers });
+    const held = lines.slice(1);
+    expect(held.every((line) => line.length <= 100)).toBe(true);
+    expect(held[0]?.startsWith('  - held-by: file:')).toBe(true);
+    expect(held.slice(1).every((line) => line.startsWith('    file:'))).toBe(true);
+    expect(held.slice(0, -1).every((line) => line.endsWith(' (new),'))).toBe(true);
+    expect(held.map((line) => line.trim()).join(' ').replace('- held-by: ', '')).toBe(
+      pointers.map((pointer) => (pointer.kind === 'file' ? `file:${pointer.path}#"${pointer.text}" (new)` : '')).join(', '),
+    );
+  });
+
+  test('a pointer too long for the width gets a line of its own, unbroken', () => {
+    const long = Array.from({ length: 30 }, (_, index) => `word${index}`).join(' ');
+    expect(itemsOf({ ...item('constraints', 'long', 'Long.'), heldBy: [REVIEW, file('test/long.test.ts', long)] })).toEqual([
+      '- **C1 (long)**: Long.',
+      '  - held-by: review,',
+      `    file:test/long.test.ts#"${long}"`,
+    ]);
+  });
+
+  test.each<readonly [string, Item, string]>([
+    ...(['principles', 'map', 'decisions', 'taste', 'questions', 'ideas'] as const).map(
+      (section): readonly [string, Item, string] => [
+        `a held-by line on a ${section} item`,
+        { ...item(section, 'x', 'X.', 'x.'), heldBy: [REVIEW] },
+        `the ${section} item "x" can't have a held-by line; only a Constraint or a Scenario can`,
+      ],
+    ),
+    ...(['principles', 'constraints', 'scenarios', 'decisions', 'taste', 'questions', 'ideas'] as const).map(
+      (section): readonly [string, Item, string] => [
+        `a paths line on a ${section} item`,
+        { ...item(section, 'x', 'X.', 'x.'), paths: [place('src/')] },
+        `the ${section} item "x" can't have a paths line; only a Map part can`,
+      ],
+    ),
+    ['an empty list of pointers', { ...item('constraints', 'x', 'X.'), heldBy: [] }, 'the constraints item "x" has a held-by line with no pointers'],
+    ['an empty list of paths', { ...item('map', 'x', 'X.'), paths: [] }, 'the map item "x" has a paths line with no paths'],
+    ['an absolute pointer', { ...item('constraints', 'x', 'X.'), heldBy: [file('/etc/hosts')] }, 'the constraints item "x" points at "/etc/hosts", which is absolute'],
+    ['a pointer on a Windows drive', { ...item('scenarios', 'x', 'X.'), heldBy: [file('C:/test/a.ts')] }, 'the scenarios item "x" points at "C:/test/a.ts", which is absolute'],
+    ['a ".." pointer', { ...item('constraints', 'x', 'X.'), heldBy: [REVIEW, file('test/../../a.ts', 'a', true)] }, 'the constraints item "x" points at "test/../../a.ts", which has a ".." segment'],
+    ['an absolute path', { ...item('map', 'x', 'X.'), paths: [place('/src/', true)] }, 'the map item "x" has the path "/src/", which is absolute'],
+    ['a ".." path', { ...item('map', 'x', 'X.'), paths: [place('src/'), place('../elsewhere/')] }, 'the map item "x" has the path "../elsewhere/", which has a ".." segment'],
+    ['a path that names nothing', { ...item('map', 'x', 'X.'), paths: [place(' ./ ')] }, 'the map item "x" has the path "./", which names nothing'],
+    ['a path with a backslash', { ...item('map', 'x', 'X.'), paths: [place('src\\api')] }, 'the map item "x" has the path "src\\api", which uses "\\" where a path uses "/"'],
+    ['a path with a comma', { ...item('map', 'x', 'X.'), paths: [place('src/a,b')] }, 'the map item "x" has the path "src/a,b", which holds a comma, which would split it in two'],
+    ['a path over two lines', { ...item('map', 'x', 'X.'), paths: [place('src/\napi/')] }, 'the map item "x" has the path "src/\napi/", which breaks across lines'],
+    ['a pointer path with a "#"', { ...item('constraints', 'x', 'X.'), heldBy: [file('test/a#b.ts')] }, 'the constraints item "x" points at "test/a#b.ts", which holds a "#", which would start its text'],
+    ['a pointer at a directory', { ...item('constraints', 'x', 'X.'), heldBy: [file('test/', null, true)] }, 'the constraints item "x" points at "test/", which names a directory, where a pointer names a file'],
+    ['a pointer quoting no text', { ...item('constraints', 'x', 'X.'), heldBy: [file('test/a.ts', ' ')] }, 'the constraints item "x" quotes no text in "test/a.ts"'],
+    ['a pointer quoting two lines', { ...item('constraints', 'x', 'X.'), heldBy: [file('test/a.ts', 'one\ntwo')] }, 'the constraints item "x" quotes text in "test/a.ts" that breaks across lines'],
+  ])('a draft with %s is refused', (_name, refusedItem, problem) => {
+    expect(refused({ ...DRAFT, items: [refusedItem] })).toBe(problem);
   });
 
   test.each<readonly [string, Partial<Draft>, string]>([

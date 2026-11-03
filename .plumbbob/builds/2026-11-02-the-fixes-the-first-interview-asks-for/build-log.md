@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The fixes the first interview asks for
 
-**Current step:** 3 — feat(lenses): ask for testable constraints, concrete forks and ideas
+**Current step:** 4 — feat(emit): write held-by, paths and Scenarios in keyframes' grammar
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -25,7 +25,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 
 - ☑ 1. feat(scheduler): wait for the frame, ask every slot once, and lift the caps
 - ☑ 2. feat(lenses): ask what the person makes and what the work isn't
-- ☐ 3. feat(lenses): ask for testable constraints, concrete forks and ideas
+- ☑ 3. feat(lenses): ask for testable constraints, concrete forks and ideas
 - ☐ 4. feat(emit): write held-by, paths and Scenarios in keyframes' grammar
 - ☐ 5. feat(draft): give a Question the lean of the question it answers
 - ☐ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
@@ -81,3 +81,106 @@ folder, so it rides the branch into the PR.)*
 
 - 2026-11-03 — step 1 checkpointed · 7c380cd2a — feat(scheduler): wait for the frame, ask every slot once, and lift the caps (1 drift, 15m)
 - 2026-11-03 — step 2 checkpointed · 46355a5d6 — feat(lenses): ask what the person makes and what the work isn't (1 drift, <1m)
+- 2026-11-03 — step 3 checkpointed · 7c18173d0 — feat(lenses): ask for testable constraints, concrete forks and ideas (1m)
+- 2026-11-03 — range 1 of 3's stop recorded — review the round order the scheduler's tests pin (the frame's follow-ups first, every slot once, six a lens) and the lenses' new questions and rubric lines, since their wording is what the person is asked, before the draft prompt and the live run lean on them
+
+  **Summary**: The interview now asks in the order the first live run wanted and reaches what it missed. The scheduler holds the intent lens until every frame slot has been asked about once and the frame's impact-3 slots are Clear, or the frame is at its cap; a slot nobody has asked about scores as Missing and is asked before any slot is asked twice; the caps are four a round and six a lens with intake's three uncounted, and the caps and the Clear threshold travel together as a Pacing the flow names in one place. The frame lens gains makes (what someone writes, reads or hands over) and scope (what it isn't) at impact 2, prior-art rises to 2, and the Intent names both only when the person said. The intent lens asks what the work must never write, reach or depend on and which test would hold it and where, names a fork with both sides instead of asking what was decided and follows up with what the side beat, keeps one open question for ideas, and its rubric refuses a constraint nobody could check, a Question that restates a slot's prompt, and a lean the question's answer didn't give.
+
+  1. Steps 1 and 2 reached past their seams into the tests that pinned the old round order
+  2. The round order the tests pin: intake, the frame's follow-ups, then the intent lens's two rounds
+  3. The frame's new questions, and what each recommends
+  4. The intent lens's new questions: the testable constraint, the fork and what it beat, and ideas
+  5. The rubric lines that hold the draft back
+
+  **Readout**:
+
+  ```text
+  steps        3 of 3 landed
+               - 1 7c380cd · 2 46355a5 · 3 7c18173
+  check        green: 10 of 10 checks, 3 landings
+  done-when    met
+  decisions    honored:
+               - D1 (frame-first)
+               - D2 (every-slot-once)
+               - D3 (six-a-lens)
+               - D4 (makes-and-scope)
+               - D5 (testable-constraints)
+               - D6 (concrete-forks)
+               - D7 (prompts-held-back)
+               - D15 (clear-threshold)
+               - D17 (unasked-scores-missing)
+               - D18 (whole-frame-first)
+               - D19 (name-without-file)
+  constraints  7 of 7 honored
+  seam         strayed: 4 paths outside 2 steps' seams
+               - step 1: src/__tests__/draft.test.ts and 2 others
+               - step 2: test/integration/asking.test.ts
+  diff         +650 -261 across 21 files
+               - docs/architecture.md +1 -1
+               - lenses/README.md +1 -1
+               - lenses/frame/SKILL.md +22 -10
+               - lenses/frame/questions.md +31 -0
+               - lenses/frame/rubric.md +4 -1
+               - lenses/intent/SKILL.md +13 -10
+               - lenses/intent/questions.md +24 -11
+               - and 14 more
+  spent        20 min · green first run at every landing · 2 drift warnings
+  ```
+
+  **Verdict**: ◐ A hair off (seam strayed)
+
+  **Recommendation**: Approve the order and the wording as they stand, and type `/plumbbob:run` for range 2. The order is what D1, D2 and D3 asked for and every test that walks a session pins it the same way; the two wordings worth a second look are the fork menu's default, which recommends leaving the fork open rather than a side, and the constraints question's long recommendation, which the phrase step adapts to the brief, and both are cheaper to change here than after the live run.
+
+  **1.** Steps 1 and 2 reached past their seams into the tests that pinned the old round order
+
+  Step 1's seam named the scheduler, the turn, the flow, the e2e test and the architecture row, but
+  the asking and drafting integration tests and the draft unit test pinned the order the live run
+  had, the intent lens's full round first and the frame's last slot in round three, or the old call
+  shape, and `pnpm check` can't pass with them as they were. They now pin the new order: intake, the
+  frame's round about the slots intake never reaches, then the intent lens's two rounds. Step 2
+  added makes and scope to the frame, so the asking test's round after intake went from prior-art
+  alone to the three slots intake never asks about, in slot order. Both checkpoints carry the
+  strays and say why; nothing else moved outside a seam, and step 3 stayed inside its own.
+
+  **2.** The round order the tests pin: intake, the frame's follow-ups, then the intent lens's two rounds
+
+  With the real lenses and every answer Clear, the scheduler's whole-session test and the e2e both
+  walk: intake's three questions; a frame round about makes, scope and prior-art, the slots intake
+  never asks about, with any impact-3 slot intake left Partial beside them; a frame slot left
+  Partial after that asked again before the intent lens; then the intent lens's full round,
+  principles and decisions first, then constraints and taste; then questions and ideas; then the
+  draft. When nothing is ever answered, the frame is asked to its six and its wait ends at the cap,
+  so the intent lens is never held hostage. The threshold is an argument beside the caps, pinned at
+  Clear by the turn's test and droppable to Partial in the flow, where a comment names the knob.
+
+  **3.** The frame's new questions, and what each recommends
+
+  makes-what asks, apart from what the tool does, what someone writes, reads or hands over when
+  they use it, and recommends "nothing of their own: they run it, and the work is in what it does";
+  makes-kind narrows to a menu, a file they write, something they read, something they hand over,
+  or nothing, recommending the file. scope-not asks for the nearest thing someone might mistake it
+  for and how it isn't that, recommending "nothing close enough"; scope-near offers a tool that
+  does the whole job, a guide, a record or a check, recommending the tool. The Clear lines tell an
+  "it helps with X" from a thing made, and a no-go from a scope. The frame's SKILL.md and the README
+  now describe the six follow-ups with intake's uncounted, where they said five with two left.
+
+  **4.** The intent lens's new questions: the testable constraint, the fork and what it beat, and ideas
+
+  constraints-never is open and asks what the work must never write, reach or depend on, and for
+  each which test would hold the line and where that test would live, so a name without a file is
+  the person's omission and not the model's invention. decisions-fork is a menu whose bank text is
+  one place or one for each part, with a third option to leave it open, which it recommends; the
+  phrase prompt is told to rewrite it as a concrete fork from what the brief holds, offer the sides,
+  and recommend the side the brief leans to, and its stub test shows the prompt carries the brief's
+  decisions. decisions-beat asks what the side taken beat and why. decisions-made and decisions-why
+  are gone. ideas-later now asks for as many as come to mind.
+
+  **5.** The rubric lines that hold the draft back
+
+  The intent rubric says a constraint is one line a test or a person could check, naming the test
+  when the person did, and that a no-go nobody could check becomes a Question asking how it would
+  be checked. Its defaults to steer away from gain three: a constraint nobody could check, a
+  Question that restates a slot's own prompt, and a lean the question's answer didn't give. The
+  frame rubric names what someone makes and what it isn't, each only when the person said. These
+  lines are what step 5's draft prompt and the live run lean on, so their wording is what this stop
+  is for.

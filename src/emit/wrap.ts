@@ -1,7 +1,8 @@
 // Lines of `keyframes.md` wrap at 100 columns, as a plan written by hand does, so a person can read
 // and edit the draft they sign, and a playback's line count means something.
 
-const WIDTH = 100;
+/** The column a line wraps at. */
+export const WIDTH = 100;
 
 /** A word that markdown would read as its own syntax at the start of a line: a bullet, a heading, a numbered item or a quote. */
 const MARKER = /^(?:[-*+>]|#{1,6}|\d{1,9}[.)])$/;

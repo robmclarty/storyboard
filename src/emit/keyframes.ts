@@ -1,15 +1,20 @@
 import type { Read } from '../brief/index.js';
-import { words, wrap } from './wrap.js';
+import { WIDTH, words, wrap } from './wrap.js';
 
 // The keyframes emitter. The drafting model writes the Intent as prose and every other item as
-// data, and this writes `keyframes.md` from them in keyframes' usual form, so `keyframes check`
-// finds what's in the content and never what's in the syntax (D2 (draft-as-data)). It writes only
-// the sections this goal drafts: no Map, no Scenarios and no file pointers (D5 (intent-sections)).
+// data, and this writes `keyframes.md` from them in keyframes' usual form, as its format page gives
+// it, so `keyframes check` finds what's in the content and never what's in the syntax
+// (D2 (draft-as-data), C11 (grammar-is-keyframes)). A Constraint or a Scenario may say what holds
+// it, as a `held-by:` line of pointers, and a Map part where it lives, as a `paths:` line; either
+// one marked `(new)` is planned rather than broken, which is how a draft that reads nothing of the
+// project can point at what it doesn't know exists (D10 (pointers-new)).
 
-/** The itemized sections, in the file's order: each one's heading, the letter of its IDs, and what an item in it is called. */
+/** The itemized sections, in keyframes' order: each one's heading, the letter of its IDs, and what an item in it is called. */
 const SECTIONS = [
   { section: 'principles', heading: 'Principles', letter: 'P', noun: 'principle' },
+  { section: 'map', heading: 'Map', letter: 'M', noun: 'part' },
   { section: 'constraints', heading: 'Constraints', letter: 'C', noun: 'constraint' },
+  { section: 'scenarios', heading: 'Scenarios', letter: 'S', noun: 'scenario' },
   { section: 'decisions', heading: 'Decisions', letter: 'D', noun: 'decision' },
   { section: 'taste', heading: 'Taste', letter: 'T', noun: 'taste' },
   { section: 'questions', heading: 'Questions', letter: 'Q', noun: 'question' },
@@ -17,6 +22,28 @@ const SECTIONS = [
 ] as const;
 
 type Section = (typeof SECTIONS)[number]['section'];
+
+/** The sections whose items may say what holds them. */
+const HELD: readonly Section[] = ['constraints', 'scenarios'];
+
+/**
+ * What holds a Constraint or a Scenario: `review`, a person checking it, or a file, or text the file
+ * holds exactly, such as a test's name. Only a file can be planned, since review always resolves.
+ */
+type Pointer =
+  | { readonly kind: 'review' }
+  | {
+      readonly kind: 'file';
+      /** Relative to the repo root, with `/` between its parts. */
+      readonly path: string;
+      /** What the file holds exactly, or null to point at the whole file. */
+      readonly text: string | null;
+      /** Whether the file, or its text, doesn't exist yet, which is written `(new)`. */
+      readonly planned: boolean;
+    };
+
+/** Where a Map part lives: a file, or a directory ending in `/`, and whether it doesn't exist yet. */
+type Place = { readonly path: string; readonly planned: boolean };
 
 /** An item the drafting model wrote, as data. */
 type Item = {
@@ -26,6 +53,10 @@ type Item = {
   readonly text: string;
   /** Why, written as its `because:` line: every Decision needs one, and any other item may have one. */
   readonly because: string | null;
+  /** What holds it, written as its `held-by:` line: only a Constraint or a Scenario may have one. */
+  readonly heldBy?: readonly Pointer[];
+  /** Where it lives, written as its `paths:` line: only a Map part may have one. */
+  readonly paths?: readonly Place[];
 };
 
 /** A slot still open at the draft, phrased as a question (D18 (open-becomes-question)). */
@@ -47,6 +78,84 @@ export type Draft = {
 /** Whether text is missing, or holds nothing but spaces. */
 const blank = (text: string | null): boolean => text === null || text.trim() === '';
 
+/** A path in its usual form: trimmed, without `.` segments or doubled slashes, and keeping a trailing `/`. */
+const usualPath = (path: string): string => {
+  const trimmed = path.trim();
+  const segments = trimmed.split('/').filter((segment) => segment !== '' && segment !== '.');
+  return segments.length === 0 ? '' : `${segments.join('/')}${trimmed.endsWith('/') ? '/' : ''}`;
+};
+
+/**
+ * Why keyframes wouldn't read a path as the one written, or undefined when it would: one that names
+ * nothing, is absolute, climbs out with `..` or uses a backslash is an error there, and a comma or a
+ * line break splits it.
+ */
+const pathProblem = (path: string): string | undefined => {
+  const trimmed = path.trim();
+  if (usualPath(trimmed) === '') {
+    return 'names nothing';
+  }
+  if (/[\r\n]/.test(trimmed)) {
+    return 'breaks across lines';
+  }
+  if (trimmed.startsWith('/') || /^[A-Za-z]:/.test(trimmed)) {
+    return 'is absolute';
+  }
+  if (trimmed.split('/').includes('..')) {
+    return 'has a ".." segment';
+  }
+  if (trimmed.includes('\\')) {
+    return 'uses "\\" where a path uses "/"';
+  }
+  return trimmed.includes(',') ? 'holds a comma, which would split it in two' : undefined;
+};
+
+/** Why a pointer can't be written, or undefined when it can: a file pointer names a file, and its text is one line. */
+const pointerProblem = (pointer: Pointer): string | undefined => {
+  if (pointer.kind === 'review') {
+    return undefined;
+  }
+  const { path, text } = pointer;
+  const problem =
+    pathProblem(path) ??
+    (path.includes('#') ? 'holds a "#", which would start its text' : undefined) ??
+    (path.trim().endsWith('/') ? 'names a directory, where a pointer names a file' : undefined);
+  if (problem !== undefined) {
+    return `points at "${path.trim()}", which ${problem}`;
+  }
+  if (text === null) {
+    return undefined;
+  }
+  if (blank(text)) {
+    return `quotes no text in "${usualPath(path)}"`;
+  }
+  return /[\r\n]/.test(text) ? `quotes text in "${usualPath(path)}" that breaks across lines` : undefined;
+};
+
+/** Why a Map part's place can't be written, or undefined when it can. */
+const placeProblem = ({ path }: Place): string | undefined => {
+  const problem = pathProblem(path);
+  return problem === undefined ? undefined : `has the path "${path.trim()}", which ${problem}`;
+};
+
+/** Why an item's `held-by:` or `paths:` can't be written, or undefined when it can. */
+const subLineProblem = (item: Item): string | undefined => {
+  const { heldBy, paths } = item;
+  if (heldBy !== undefined && !HELD.includes(item.section)) {
+    return "can't have a held-by line; only a Constraint or a Scenario can";
+  }
+  if (paths !== undefined && item.section !== 'map') {
+    return "can't have a paths line; only a Map part can";
+  }
+  if (heldBy?.length === 0) {
+    return 'has a held-by line with no pointers';
+  }
+  if (paths?.length === 0) {
+    return 'has a paths line with no paths';
+  }
+  return heldBy?.map(pointerProblem).find((each) => each !== undefined) ?? paths?.map(placeProblem).find((each) => each !== undefined);
+};
+
 /** Why a draft can't be written, or undefined when it can. */
 const problemWith = (draft: Draft): string | undefined => {
   if (blank(draft.name)) {
@@ -62,6 +171,12 @@ const problemWith = (draft: Draft): string | undefined => {
   const unsaid = draft.items.find((item) => item.section === 'decisions' && blank(item.because));
   if (unsaid !== undefined) {
     return `the decision "${unsaid.slug}" doesn't say why`;
+  }
+  for (const item of draft.items) {
+    const problem = subLineProblem(item);
+    if (problem !== undefined) {
+      return `the ${item.section} item "${item.slug}" ${problem}`;
+    }
   }
   const open = draft.open.find((each) => blank(each.text));
   return open === undefined ? undefined : `the open question "${open.slug}" has no text`;
@@ -100,17 +215,55 @@ const intentLines = (intent: string): readonly string[] =>
     .filter((paragraph) => !blank(paragraph))
     .flatMap((paragraph, index) => [...(index === 0 ? [] : ['']), ...wrap('', paragraph.trim().replace(/^#/, '\\#'), '')]);
 
-/** An item's lines: its ID, slug and text, wrapped, then its `because:` line if it has one. */
-const itemLines = (id: string, slug: string, { text, because }: Item): readonly string[] => [
+/** `(new)` after a pointer or a path that's planned. */
+const marked = (written: string, planned: boolean): string => (planned ? `${written} (new)` : written);
+
+/** A pointer in its usual form, its text quoted with each backslash and quote in it escaped, as the format page says. */
+const pointerOf = (pointer: Pointer): string => {
+  if (pointer.kind === 'review') {
+    return 'review';
+  }
+  const text = pointer.text?.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
+  return marked(`file:${usualPath(pointer.path)}${text === undefined ? '' : `#"${text}"`}`, pointer.planned);
+};
+
+/**
+ * A list sub-line, such as `- held-by: a, b`, wrapped at 100 columns between its entries and never
+ * inside one, since keyframes reads each line's entries apart. A line that wraps ends on its comma,
+ * and an entry too long for the width gets a line of its own.
+ */
+const listLines = (lead: string, entries: readonly string[]): readonly string[] => {
+  const lines: string[] = [];
+  let line = '';
+  entries.forEach((entry, index) => {
+    const written = index === entries.length - 1 ? entry : `${entry},`;
+    if (line === '') {
+      line = `${lead}${written}`;
+    } else if (line.length + 1 + written.length > WIDTH) {
+      lines.push(line);
+      line = `    ${written}`;
+    } else {
+      line = `${line} ${written}`;
+    }
+  });
+  return [...lines, line];
+};
+
+/** An item's lines: its ID, slug and text, wrapped, then its `because:`, `held-by:` and `paths:` lines if it has them. */
+const itemLines = (id: string, slug: string, { text, because, heldBy, paths }: Item): readonly string[] => [
   ...wrap(`- **${id} (${slug})**: `, text, '  '),
   ...(because === null || blank(because) ? [] : wrap('  - because: ', because, '    ')),
+  ...(heldBy === undefined ? [] : listLines('  - held-by: ', heldBy.map(pointerOf))),
+  ...(paths === undefined ? [] : listLines('  - paths: ', paths.map(({ path, planned }) => marked(usualPath(path), planned)))),
 ];
 
 /**
  * Writes a draft as `keyframes.md`: its name, its Intent, then each section that has an item, in
  * keyframes' order. IDs count from 1 in each section, every slug is lowercase words joined by
  * hyphens and unique in the plan, and the open slots come last among the Questions. A draft with
- * no name or Intent, an item with no text, or a Decision that doesn't say why is refused.
+ * no name or Intent, an item with no text, or a Decision that doesn't say why is refused, and so is
+ * a `held-by:` on anything but a Constraint or a Scenario, a `paths:` on anything but a Map part,
+ * either one empty, and a path keyframes wouldn't read as one: absolute, with a `..`, and the like.
  */
 export const emitKeyframes = (draft: Draft): Read<string> => {
   const problem = problemWith(draft);
