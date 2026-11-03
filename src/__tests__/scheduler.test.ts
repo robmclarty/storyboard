@@ -335,33 +335,29 @@ describe('schedule: when to draft', () => {
     expect(next(brief(rows))).toMatchObject({ kind: 'draft' });
   });
 
-  test('every slot still open comes back as an open Question with its recommended default, never as its own section', () => {
+  test('every slot still open comes back as an open Question with the questions asked about it, never as its own section', () => {
     const rows: readonly Row[] = [
       ['frame', 'problem', '3', 'clear', 1],
       ['frame', 'appetite', '1', 'partial', 2, 'A weekend'],
       ['intent', 'decisions', '3', 'missing', 1, 'One SQLite file'],
       ['intent', 'taste', '1', 'missing'],
     ];
-    const of = brief(rows);
-    expect(next(of, { done: true })).toEqual({
-      kind: 'draft',
-      open: [
-        { section: 'questions', slot: of.slots[1]?.slot, value: ['Something about appetite.'], recommended: 'A weekend' },
-        { section: 'questions', slot: of.slots[2]?.slot, value: [], recommended: 'One SQLite file' },
-        { section: 'questions', slot: of.slots[3]?.slot, value: [], recommended: null },
-      ],
-    });
+    const of = brief(rows, { intake: [['appetite', 'problem']] });
+    const drafted = next(of, { done: true });
+    expect(drafted.kind === 'draft' && drafted.open.map((open) => [open.section, open.slot.id, open.value, open.asked.map((question) => question.id)])).toEqual([
+      ['questions', 'appetite', ['Something about appetite.'], ['intake-1', 'appetite-1', 'appetite-2']],
+      ['questions', 'decisions', [], ['decisions-1']],
+      ['questions', 'taste', [], []],
+    ]);
   });
 
   test('a slot that lands in Decisions is still an open Question while it is open', () => {
     const of: Brief = {
       ...brief([]),
-      slots: [{ slot: slot('intent', 'storage', '3', 'Decisions'), status: 'partial', value: ['Maybe SQLite.'], asked: 2, recommended: 'SQLite' }],
+      slots: [{ slot: slot('intent', 'storage', '3', 'Decisions'), status: 'partial', value: ['Maybe SQLite.'], asked: 0, recommended: null }],
     };
     const drafted = next(of, { done: true });
-    expect(drafted.kind === 'draft' && drafted.open.map((open) => [open.section, open.slot.lands, open.recommended])).toEqual([
-      ['questions', 'decisions', 'SQLite'],
-    ]);
+    expect(drafted.kind === 'draft' && drafted.open.map((open) => [open.section, open.slot.lands])).toEqual([['questions', 'decisions']]);
   });
 
   test('a brief with every slot Clear and asked about drafts with no open Questions', () => {

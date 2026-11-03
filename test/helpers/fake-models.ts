@@ -6,8 +6,9 @@ import type { Classified, Drafted, Drafting, Interpreting, Models, Phrased, Phra
 // once the script runs out it answers the plain way: classify says a medium product, interpret
 // reads each answer as the whole value of the slots its question asked about, Clear, phrase asks
 // each slot the bank's first question about it, and draft writes every statement as an item in
-// the section its slot lands in. A scripted `{ fail }` is a refusal, as a reply that fails its
-// schema would be.
+// the section its slot lands in and asks about each open slot it's offered, its lean from the last
+// question about it that recommended an answer. A scripted `{ fail }` is a refusal, as a reply that
+// fails its schema would be.
 
 /** An update, as `interpret` gives one. */
 type Update = Extract<Awaited<ReturnType<Models['interpret']>>, { ok: true }>['value'][number];
@@ -75,7 +76,7 @@ const SECTIONS = ['principles', 'constraints', 'decisions', 'taste', 'questions'
 /** The itemized section a slot lands in, or undefined for the Intent. */
 const sectionOf = (lands: string): Drafted['items'][number]['section'] | undefined => SECTIONS.find((section) => section === lands);
 
-/** Every Clear slot's statements as items in its section, the Intent from the Intent's slots, and a question for each open slot. */
+/** Every Clear slot's statements as items in its section, the Intent from the Intent's slots, and a question for each open slot offered. */
 const itemize = ({ slots, open }: Drafting): Drafted => {
   const intent = slots.filter((slot) => slot.lands === 'intent').flatMap((slot) => slot.value);
   return {
@@ -92,7 +93,12 @@ const itemize = ({ slots, open }: Drafting): Drafted => {
         because: section === 'decisions' ? 'The person said so.' : null,
       }));
     }),
-    open: open.map((slot) => ({ slot, slug: `open-${slot}`, text: `What's still open about ${slot}?` })),
+    open: open.map(({ slot, asked }) => ({
+      slot,
+      slug: `open-${slot}`,
+      text: `What's still open about ${slot}?`,
+      from: asked.findLast((question) => question.recommended !== null)?.id ?? null,
+    })),
   };
 };
 

@@ -63,7 +63,7 @@ type Item = {
 type Open = {
   readonly slug: string;
   readonly text: string;
-  /** The slot's latest recommended default, or null when no question about it recommended one. */
+  /** What the asked question it answers recommended, word for word, or null when none does (D8 (lean-from-question)). */
   readonly lean: string | null;
 };
 

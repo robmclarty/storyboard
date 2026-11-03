@@ -9,8 +9,10 @@ import type { Event, Next } from './turn.js';
 // Drafting: the frontier model writes the plan as data, the core's emitter writes the file, the
 // store stages it, and `keyframes check --strict` reads it there (D2 (draft-as-data), D3
 // (staged-draft)). A draft that fails goes back to the model once with the findings, and whatever
-// still fails is played back as a chunk of its own, never hidden (D4 (clean-to-accept)). Accepting
-// checks the staged draft again and copies it only when it's clean (C4 (write-on-accept)).
+// still fails is played back as a chunk of its own, never hidden (D4 (clean-to-accept)). The model
+// is offered only the open slots the interview asked about, and an open slot it never asked about
+// is named in a last chunk of its own, so the person can add to it (D9 (unasked-stays-open)).
+// Accepting checks the staged draft again and copies it only when it's clean (C4 (write-on-accept)).
 
 /** What a draft is drafted for. */
 type Due = Extract<Next, { kind: 'draft' }>;
@@ -27,24 +29,29 @@ export type Drafter = {
 /** The heading of the chunk that plays back what `keyframes check` found. */
 const FOUND = '## What keyframes check found';
 
+/** The heading of the chunk that names the open slots no question asked about. */
+const UNREACHED = "## What the interview didn't reach";
+
 /** The question every playback chunk ends with, as the cutter writes it. */
 const ENDING = /\n*What's wrong or missing\?\s*$/;
 
-/** The draft a playback came from, as text: its chunks without their question, and without what the check found. */
+/** The draft a playback came from, as text: its chunks without their question, without what the check found and what the interview didn't reach. */
 const textOf = (chunks: readonly string[]): string =>
   chunks
-    .filter((chunk) => !chunk.startsWith(FOUND))
+    .filter((chunk) => !chunk.startsWith(FOUND) && !chunk.startsWith(UNREACHED))
     .map((chunk) => chunk.replace(ENDING, ''))
     .join('\n\n');
 
-/** What the model is given: the brief with what makes each slot Clear, the open slots, the rubrics, and the draft before. */
+/** What the model is given: the brief with what makes each slot Clear, the open slots asked about with their questions, the rubrics, and the draft before. */
 const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
   const clear = new Map(lenses.flatMap((lens) => [...lens.clear]));
   return {
     work: brief.work,
     size: brief.size,
     slots: brief.slots.map(({ slot, status, value }) => ({ id: slot.id, holds: slot.holds, clear: clear.get(slot.id) ?? '', status, value, lands: slot.lands })),
-    open: due.open.map((open) => open.slot.id),
+    open: due.open
+      .filter((open) => open.asked.length > 0)
+      .map(({ slot, asked }) => ({ slot: slot.id, asked: asked.map(({ id, text, recommended }) => ({ id, text, recommended })) })),
     rubric: lenses.map((lens) => lens.rubric).join('\n\n'),
     previous: due.previous === null ? null : textOf(due.previous),
     corrections: due.corrections.map(({ chunk, text, items }) => ({ chunk: due.previous?.[chunk] ?? '', text, items })),
@@ -52,21 +59,25 @@ const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
   };
 };
 
-/** The emitter's draft from the model's, each open question's lean the latest default the brief holds for its slot (C5 (open-not-guessed)). */
-const draftOf = (name: string, drafted: Drafted, due: Due): Draft => ({
+/** What the asked question an open question names recommended, word for word, or null when it names none (D8 (lean-from-question)). */
+const leanOf = ({ open }: Drafting, slot: string, from: string | null): string | null =>
+  from === null ? null : (open.find((each) => each.slot === slot)?.asked.find((question) => question.id === from)?.recommended ?? null);
+
+/** The emitter's draft from the model's, each open question's lean taken from the brief and never from the model (C5 (open-not-guessed)). */
+const draftOf = (name: string, drafted: Drafted, drafting: Drafting): Draft => ({
   name,
   intent: drafted.intent,
   items: drafted.items,
-  open: drafted.open.map(({ slot, slug, text }) => ({ slug, text, lean: due.open.find((open) => open.slot.id === slot)?.recommended ?? null })),
+  open: drafted.open.map(({ slot, slug, text, from }) => ({ slug, text, lean: leanOf(drafting, slot, from) })),
 });
 
 /** One draft: drafted, emitted, staged and checked. */
-const once = async (drafter: Drafter, drafting: Drafting, due: Due): Promise<Read<{ readonly text: string; readonly verdict: Verdict }>> => {
+const once = async (drafter: Drafter, drafting: Drafting): Promise<Read<{ readonly text: string; readonly verdict: Verdict }>> => {
   const drafted = await drafter.models.draft(drafting);
   if (!drafted.ok) {
     return drafted;
   }
-  const text = emitKeyframes(draftOf(drafter.name, drafted.value, due));
+  const text = emitKeyframes(draftOf(drafter.name, drafted.value, drafting));
   if (!text.ok) {
     return { ok: false, problem: `the draft didn't emit: ${text.problem}` };
   }
@@ -102,24 +113,36 @@ const foundLines = (verdict: Verdict): readonly string[] =>
 const foundChunks = (verdict: Verdict): readonly string[] =>
   clean(verdict) ? [] : cutPlayback([FOUND, '', ...foundLines(verdict)].join('\n'));
 
+/** The chunk that names each open slot no question asked about and what it holds, or none when every open slot was asked about. */
+const unreachedChunks = ({ open }: Due): readonly string[] => {
+  const unreached = open.filter((each) => each.asked.length === 0);
+  return unreached.length === 0
+    ? []
+    : cutPlayback(
+        [UNREACHED, '', 'The interview never asked about these, so the plan may be missing what they hold:', '', ...unreached.map(({ slot }) => `- ${slot.id}: ${slot.holds}`)].join('\n'),
+      );
+};
+
 /**
  * Drafts the plan for the session as it stands, and gives the event the core takes: the draft cut
- * into playback chunks, with what the check found after them when it isn't clean. A draft that
- * fails its check goes back to the model once, given the failing draft and the findings.
+ * into playback chunks, with what the check found after them when it isn't clean, and last the open
+ * slots the interview didn't reach, when there are any. A draft that fails its check goes back to
+ * the model once, given the failing draft and the findings.
  */
 export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promise<Read<Event>> => {
   const drafting = draftingOf(drafter, brief, due);
-  const first = await once(drafter, drafting, due);
+  const first = await once(drafter, drafting);
   if (!first.ok) {
     return first;
   }
   const { text, verdict } = first.value;
   const final =
-    verdict.kind === 'checked' && verdict.exit === 1 ? await once(drafter, { ...drafting, previous: text, findings: verdict.findings }, due) : first;
+    verdict.kind === 'checked' && verdict.exit === 1 ? await once(drafter, { ...drafting, previous: text, findings: verdict.findings }) : first;
   if (!final.ok) {
     return final;
   }
-  return { ok: true, value: { kind: 'drafted', chunks: [...cutPlayback(final.value.text), ...foundChunks(final.value.verdict)] } };
+  const chunks = [...cutPlayback(final.value.text), ...foundChunks(final.value.verdict), ...unreachedChunks(due)];
+  return { ok: true, value: { kind: 'drafted', chunks } };
 };
 
 /**

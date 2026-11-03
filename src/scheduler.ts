@@ -1,4 +1,4 @@
-import type { Brief, Slot } from './brief/index.js';
+import type { Brief, Question, Slot } from './brief/index.js';
 
 // The scheduler picks what to ask next, or says it's time to draft. It's the plain scheduler of
 // D13 (fixed-weights), a slot's score its impact times how uncertain the brief is about it, with
@@ -42,17 +42,19 @@ const FLOOR = 1;
 export const score = (state: SlotState): number => state.slot.impact * (state.asked === 0 ? 1 : UNCERTAINTY[state.status]);
 
 /**
- * A slot still open when the scheduler answers "draft". It lands as an open Question with its
- * recommended default beside it, whichever section the slot itself lands in, so it's never a
- * guessed Decision (C5 (open-not-guessed), D18 (open-becomes-question)).
+ * A slot still open when the scheduler answers "draft", with the questions asked about it. The
+ * draft asks it as an open Question, with the lean of the question it answers, only when it was
+ * asked, and names it as one the interview didn't reach when it wasn't, whichever section the slot
+ * itself lands in, so it's never a guessed Decision (C5 (open-not-guessed), D8 (lean-from-question),
+ * D9 (unasked-stays-open)).
  */
 export type OpenQuestion = {
   readonly section: 'questions';
   readonly slot: Slot;
   /** What the brief knows of it so far, which is nothing while it's Missing. */
   readonly value: readonly string[];
-  /** Its latest recommended default, or null when no question about it recommended one. */
-  readonly recommended: string | null;
+  /** Every question asked about it, intake's among them, in the order they were asked, and none when it was never asked. */
+  readonly asked: readonly Question[];
 };
 
 /** What comes next: a round about one lens's slots, highest score first, or the draft. */
@@ -83,11 +85,11 @@ const askedByLens = (brief: Brief): ReadonlyMap<string, number> => {
 const passed = (slots: readonly SlotState[], threshold: Threshold): boolean =>
   slots.every((state) => state.asked > 0 && (state.slot.impact < 3 || RANK[state.status] >= RANK[threshold]));
 
-/** Every slot that isn't Clear, in the board's order, as an open Question. */
+/** Every slot that isn't Clear, in the board's order, as an open Question with the questions asked about it. */
 const openQuestions = (brief: Brief): readonly OpenQuestion[] =>
   brief.slots
     .filter((state) => state.status !== 'clear')
-    .map(({ slot, value, recommended }) => ({ section: 'questions', slot, value, recommended }));
+    .map(({ slot, value }) => ({ section: 'questions', slot, value, asked: brief.questions.filter((question) => question.slots.includes(slot.id)) }));
 
 /**
  * Picks the next round, or the draft. A lens is ready to be asked once every lens before it is

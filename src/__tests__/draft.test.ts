@@ -29,21 +29,33 @@ const valueOf = <T>(read: Read<T>): T => {
 const SLOTS: readonly Slot[] = [
   valueOf(readSlot('frame', { id: 'problem', holds: 'The problem it solves', impact: '3', lands: 'Intent' })),
   valueOf(readSlot('intent', { id: 'taste', holds: 'How it should feel', impact: '2', lands: 'Taste' })),
+  valueOf(readSlot('intent', { id: 'ideas', holds: 'What might come later', impact: '1', lands: 'Ideas' })),
 ];
 
 const LENSES: readonly Lens[] = [
   { name: 'frame', slots: [SLOTS[0]!], clear: new Map([['problem', 'Who has it, and why today falls short.']]), questions: [], rubric: '# Frame: rubric' },
-  { name: 'intent', slots: [SLOTS[1]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
+  { name: 'intent', slots: [SLOTS[1]!, SLOTS[2]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
 ];
 
-/** The problem Clear, and taste asked about with a recommended answer but left Partial. */
+/** The problem Clear; taste asked about twice, each question recommending its own answer, but left Partial; ideas never asked. */
 const ENTRIES: readonly Entry[] = [
-  { kind: 'asked', call: 1, at: AT, questions: [{ id: 'taste-1', slots: ['taste'], text: 'How should it feel?', options: [], recommended: 'Quiet, like paper.' }] },
+  {
+    kind: 'asked',
+    call: 1,
+    at: AT,
+    questions: [
+      { id: 'taste-1', slots: ['taste'], text: 'How should it feel?', options: [], recommended: 'Quiet, like paper.' },
+      { id: 'taste-2', slots: ['taste'], text: 'How loud may it be?', options: [], recommended: 'Never louder than a page turning.' },
+    ],
+  },
   {
     kind: 'answered',
     call: 2,
     at: AT,
-    answers: [{ question: 'taste-1', text: 'Calm, I guess.' }],
+    answers: [
+      { question: 'taste-1', text: 'Calm, I guess.' },
+      { question: 'taste-2', text: 'Not sure.' },
+    ],
     updates: [
       { slot: 'problem', status: 'clear', value: ['Notes get lost between devices.'] },
       { slot: 'taste', status: 'partial', value: ['Calm.'] },
@@ -53,14 +65,19 @@ const ENTRIES: readonly Entry[] = [
 
 const BRIEF: Brief = valueOf(replay(SLOTS, ENTRIES));
 
-/** The draft the brief is due, as the scheduler gives it: taste open, with its recommended default. */
-const due = (): Extract<Parameters<typeof draftPlan>[2], { kind: 'draft' }> => {
+type Due = Extract<Parameters<typeof draftPlan>[2], { kind: 'draft' }>;
+
+/** The draft the brief is due, as the scheduler gives it: taste and ideas open, only taste asked about. */
+const due = (change: Partial<Due> = {}): Due => {
   const next = schedule(BRIEF, { done: true, ...PACING });
   if (next.kind !== 'draft') {
     throw new Error('expected the draft');
   }
-  return { kind: 'draft', open: next.open, previous: null, corrections: [] };
+  return { kind: 'draft', open: next.open, previous: null, corrections: [], ...change };
 };
+
+/** The heading of the last chunk, which names the open slots no question asked about. */
+const UNREACHED = "## What the interview didn't reach";
 
 let project = '';
 let store: Store;
@@ -90,31 +107,84 @@ const drafting = (reply: unknown) => {
 };
 
 describe('draftPlan', () => {
-  test("puts the brief's recommended default beside an open question, never one the model wrote", async () => {
+  test('puts beside an open question what the question it names recommended, word for word, and never the latest default', async () => {
     const { models } = drafting({
       intent: 'Notes get lost between devices.',
       items: [],
-      open: [{ slot: 'taste', slug: 'feel', text: 'How should it feel, beyond calm?' }],
+      open: [{ slot: 'taste', slug: 'feel', text: 'How should it feel, beyond calm?', from: 'taste-1' }],
     });
     const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
     const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
-    expect(staged).toContain('- **Q1 (feel)**: How should it feel, beyond calm? Lean: Quiet, like paper.');
+    expect(staged).toContain('- **Q1 (feel)**: How should it feel, beyond calm? Lean: Quiet, like paper.\n');
+    expect(staged).not.toContain('page turning');
     expect(event.kind === 'drafted' && event.chunks.join('\n')).toContain('Lean: Quiet, like paper.');
   });
 
-  test("gives the model every slot with where it lands and what makes it Clear, and both lenses' rubrics", async () => {
-    const { models, prompts } = drafting({ intent: 'Notes.', items: [], open: [{ slot: 'taste', slug: 'feel', text: 'How should it feel?' }] });
+  test('an open question that names no asked question has no lean', async () => {
+    const { models } = drafting({ intent: 'Notes.', items: [], open: [{ slot: 'taste', slug: 'feel', text: 'Who decides how it feels?', from: null }] });
+    valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).toContain('- **Q1 (feel)**: Who decides how it feels?\n');
+    expect(staged).not.toContain('Lean:');
+  });
+
+  test("gives the model every slot with where it lands and what makes it Clear, both lenses' rubrics, and each asked open slot's questions with what each recommended", async () => {
+    const { models, prompts } = drafting({ intent: 'Notes.', items: [], open: [] });
     valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
     expect(prompts[0]).toContain('# Frame: rubric\n\n# Intent: rubric');
     expect(prompts[0]).toContain('"clear when": "Words someone could act on."');
     expect(prompts[0]).toContain('"lands in": "taste"');
-    expect(prompts[0]).toContain('The open slots, each to get one question: taste.');
+    const open = [
+      {
+        slot: 'taste',
+        asked: [
+          { id: 'taste-1', text: 'How should it feel?', recommended: 'Quiet, like paper.' },
+          { id: 'taste-2', text: 'How loud may it be?', recommended: 'Never louder than a page turning.' },
+        ],
+      },
+    ];
+    expect(prompts[0]).toContain(`as JSON:\n\n${JSON.stringify(open, null, 2)}`);
+  });
+
+  test('an open slot no question asked about gets no Question, and is named in a last chunk of its own', async () => {
+    const { models } = drafting({ intent: 'Notes.', items: [], open: [{ slot: 'taste', slug: 'feel', text: 'How should it feel?', from: 'taste-2' }] });
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const chunks = event.kind === 'drafted' ? event.chunks : [];
+    expect(chunks.at(-1)).toBe(
+      [UNREACHED, '', 'The interview never asked about these, so the plan may be missing what they hold:', '', '- ideas: What might come later', '', "What's wrong or missing?"].join('\n'),
+    );
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).not.toMatch(/ideas/i);
+    const asked = drafting({ intent: 'Notes.', items: [], open: [{ slot: 'ideas', slug: 'later', text: 'What comes later?', from: null }] });
+    const read = await draftPlan({ models: asked.models, store, name: 'notes', lenses: LENSES }, BRIEF, due());
+    expect(read.ok ? '' : read.problem).toContain('open.0.slot');
+  });
+
+  test('a draft whose open slots were all asked about has no such chunk', async () => {
+    const { models } = drafting({ intent: 'Notes.', items: [], open: [] });
+    const asked = due().open.filter((open) => open.slot.id === 'taste');
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due({ open: asked })));
+    expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith(UNREACHED))).toBe(false);
+  });
+
+  test("a redraft's draft before leaves out what the check found and what the interview didn't reach", async () => {
+    const { models, prompts } = drafting({ intent: 'Notes.', items: [], open: [] });
+    const previous = [
+      "# notes\n\n## Intent\n\nNotes.\n\nWhat's wrong or missing?",
+      "## What keyframes check found\n\nThis draft can't be accepted.\n\nWhat's wrong or missing?",
+      `${UNREACHED}\n\n- ideas: What might come later\n\nWhat's wrong or missing?`,
+    ];
+    valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due({ previous })));
+    const before = prompts[0]?.slice(prompts[0].indexOf('The draft before this one:')) ?? '';
+    expect(before).toContain('## Intent\n\nNotes.');
+    expect(before).not.toContain('keyframes check found');
+    expect(before).not.toContain("didn't reach");
   });
 
   test('passes a refusal from the model on, and stages nothing', async () => {
-    const { models } = drafting({ intent: 'Notes.', items: [], open: [] });
+    const { models } = drafting({ intent: 'Notes.', items: [], open: [{ slot: 'taste', slug: 'feel', text: 'How?', from: 'problem-1' }] });
     const read = await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due());
-    expect(read.ok ? '' : read.problem).toContain('the open slot "taste" has no question');
+    expect(read.ok ? '' : read.problem).toContain(`the question "problem-1" wasn't asked about the open slot "taste"`);
     await expect(readFile(join(store.staged, 'keyframes.md'), 'utf8')).rejects.toThrow();
   });
 });

@@ -89,9 +89,11 @@ right" and "Something: I'll say what". When they pick the first, send a blank re
 chunk's `id`, which passes it: `{"chunk-3": ""}`. When they say what's wrong, in their own words or
 after picking the second, send their words under the chunk's `id`.
 
-The last chunk may be what `keyframes check` found in the draft. Show it the same way: a draft
-with findings can't be accepted, and their corrections are how it gets fixed. After the last
-chunk, a draft they corrected comes back redrafted, and only the chunks that changed play again.
+The last chunks may be what `keyframes check` found in the draft, and what the interview didn't
+reach: the open slots no question asked about. Show them the same way. A draft with findings
+can't be accepted, and their corrections are how it gets fixed; what the interview didn't reach
+is where they can add what it never asked, or pass. After the last chunk, a draft they corrected
+comes back redrafted, and only the chunks that changed play again.
 
 ### `accept`
 

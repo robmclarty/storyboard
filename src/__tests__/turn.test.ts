@@ -182,7 +182,7 @@ describe('a whole session, from intake to accepted', () => {
   test('"done" with a question waiting goes straight to the draft, every open slot an open Question with what its last question recommended', () => {
     const draft = nexts[9];
     expect(draft?.kind).toBe('draft');
-    expect(draft?.kind === 'draft' && draft.open.map((open) => [open.slot.id, open.recommended])).toEqual([
+    expect(draft?.kind === 'draft' && draft.open.map((open) => [open.slot.id, open.asked.at(-1)?.recommended])).toEqual([
       ['appetite', 'A month of evenings.'],
       ['taste', 'Quiet.'],
     ]);

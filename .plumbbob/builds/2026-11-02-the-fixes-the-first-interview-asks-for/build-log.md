@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The fixes the first interview asks for
 
-**Current step:** 4 — feat(emit): write held-by, paths and Scenarios in keyframes' grammar
+**Current step:** 5 — feat(draft): give a Question the lean of the question it answers
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -26,7 +26,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 1. feat(scheduler): wait for the frame, ask every slot once, and lift the caps
 - ☑ 2. feat(lenses): ask what the person makes and what the work isn't
 - ☑ 3. feat(lenses): ask for testable constraints, concrete forks and ideas
-- ☐ 4. feat(emit): write held-by, paths and Scenarios in keyframes' grammar
+- ☑ 4. feat(emit): write held-by, paths and Scenarios in keyframes' grammar
 - ☐ 5. feat(draft): give a Question the lean of the question it answers
 - ☐ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
 - ☐ 7. feat(cli): hand over keyframes' agent snippet on accept
@@ -184,3 +184,5 @@ folder, so it rides the branch into the PR.)*
   frame rubric names what someone makes and what it isn't, each only when the person said. These
   lines are what step 5's draft prompt and the live run lean on, so their wording is what this stop
   is for.
+
+- 2026-11-03 — step 4 checkpointed · fb263ecb4 — feat(emit): write held-by, paths and Scenarios in keyframes' grammar (1 drift, 4m)

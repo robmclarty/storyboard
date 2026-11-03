@@ -198,11 +198,12 @@ describe('a draft whose errors outlast its redraft', () => {
     expect(chunks.some((chunk) => chunk.startsWith('## What keyframes check found'))).toBe(false);
   });
 
-  test('plays what the check found as a chunk of its own, and refuses the accept, writing nothing', async () => {
+  test('plays what the check found as a chunk of its own, before what the interview didn\'t reach, and refuses the accept, writing nothing', async () => {
     const models = fakeModels({ draft: [LONG, LONG] });
     const first = shownAs('chunk', await draftWith(models));
     const chunks = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? entry.chunks : []));
-    const found = chunks.at(-1) ?? '';
+    expect(chunks.slice(-2).map((chunk) => chunk.split('\n')[0])).toEqual(['## What keyframes check found', "## What the interview didn't reach"]);
+    const found = chunks.at(-2) ?? '';
     expect(found).toMatch(/^## What keyframes check found\n\nThis draft can't be accepted until each of these is settled: keyframes check found 1 error and 1 warning in it\.\n\n/);
     expect(found).toMatch(/- Line \d+, error \(broken-citation\): /);
     expect(found).toMatch(/- Line \d+, warning \(over-budget\): P1's text has 63 words/);

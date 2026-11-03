@@ -13,7 +13,15 @@ const INPUT: Drafting = {
     { id: 'decisions', holds: 'Calls already made', clear: 'What, against what, why.', status: 'clear', value: ['SQLite over files: one file to back up.'], lands: 'decisions' },
     { id: 'taste', holds: 'How it should feel', clear: 'Words someone could act on.', status: 'partial', value: ['Quiet.'], lands: 'taste' },
   ],
-  open: ['taste'],
+  open: [
+    {
+      slot: 'taste',
+      asked: [
+        { id: 'intake-2', text: 'What should it feel like?', recommended: null },
+        { id: 'taste-1', text: 'Which word fits how it should feel?', recommended: 'Quiet' },
+      ],
+    },
+  ],
   rubric: '# Intent: rubric\n\nA good item picks a side.',
   previous: null,
   corrections: [],
@@ -23,7 +31,7 @@ const INPUT: Drafting = {
 const DRAFTED: Drafted = {
   intent: 'Inkwell keeps one person’s notes where they can find them.',
   items: [{ section: 'decisions', slug: 'sqlite', text: 'Notes live in one SQLite file.', because: 'One file is one thing to back up.' }],
-  open: [{ slot: 'taste', slug: 'how-it-feels', text: 'How should it feel to use, beyond quiet?' }],
+  open: [{ slot: 'taste', slug: 'how-it-feels', text: 'Which word fits how it should feel to use?', from: 'taste-1' }],
 };
 
 describe('draft', () => {
@@ -35,15 +43,24 @@ describe('draft', () => {
     expect(seen[0]?.schema).toBeDefined();
   });
 
-  test('gives the model the rubric, every slot with where it lands, and the open slots', async () => {
+  test('gives the model the rubric, every slot with where it lands, and each open slot asked about with its questions and what each recommended', async () => {
     const { models, seen } = stubModels('draft', DRAFTED);
     valueOf(await models.draft(INPUT));
     const prompt = seen[0]?.prompt ?? '';
     expect(prompt).toContain('A good item picks a side.');
     expect(prompt).toContain('The work: product, small.');
     expect(prompt).toContain('"lands in": "decisions"');
-    expect(prompt).toContain('The open slots, each to get one question: taste.');
+    expect(prompt).toContain(
+      `The open slots the interview asked about, each with the questions asked about it and what each recommended, as JSON:\n\n${JSON.stringify(INPUT.open, null, 2)}`,
+    );
     expect(prompt).not.toContain('The draft before this one');
+  });
+
+  test('tells the model that a lean comes from the question it names, and never from what it writes', async () => {
+    const { models, seen } = stubModels('draft', DRAFTED);
+    valueOf(await models.draft(INPUT));
+    expect(seen[0]?.system).toContain('"from" names the asked question whose recommended answer answers it');
+    expect(seen[0]?.system).toContain('Never write a lean yourself.');
   });
 
   test('gives a redraft the draft before it, the corrections word for word, and the findings', async () => {
@@ -62,17 +79,26 @@ describe('draft', () => {
   });
 
   test('takes a draft with no open slots when none is open', async () => {
-    const { models } = stubModels('draft', { ...DRAFTED, open: [] });
+    const { models, seen } = stubModels('draft', { ...DRAFTED, open: [] });
     expect(valueOf(await models.draft({ ...INPUT, open: [] })).open).toEqual([]);
+    expect(seen[0]?.prompt).toContain('No slot the interview asked about is open.');
+  });
+
+  test('takes a draft that leaves an open slot it was given without a question, or asks with no lean', async () => {
+    const asked = stubModels('draft', { ...DRAFTED, open: [] });
+    expect(valueOf(await asked.models.draft(INPUT)).open).toEqual([]);
+    const leanless = stubModels('draft', { ...DRAFTED, open: [{ ...DRAFTED.open[0], from: null }] });
+    expect(valueOf(await leanless.models.draft(INPUT)).open).toEqual([{ ...DRAFTED.open[0], from: null }]);
   });
 
   test.each([
     ['no Intent', { ...DRAFTED, intent: ' ' }, 'intent'],
     ['a decision that does not say why', { ...DRAFTED, items: [{ ...DRAFTED.items[0], because: null }] }, `the decision "sqlite" doesn't say why`],
     ['an item in a section the plan has no slot for', { ...DRAFTED, items: [{ ...DRAFTED.items[0], section: 'scenarios' }] }, 'items.0.section'],
-    ['an open slot with no question', { ...DRAFTED, open: [] }, 'the open slot "taste" has no question'],
     ['an open slot asked about twice', { ...DRAFTED, open: [DRAFTED.open[0], DRAFTED.open[0]] }, 'the open slot "taste" has two questions'],
-    ['a question for a slot that is not open', { ...DRAFTED, open: [{ ...DRAFTED.open[0], slot: 'problem' }] }, 'open.0.slot'],
+    ['a question for a slot it was not given', { ...DRAFTED, open: [{ ...DRAFTED.open[0], slot: 'problem' }] }, 'open.0.slot'],
+    ['a lean from a question not about its slot', { ...DRAFTED, open: [{ ...DRAFTED.open[0], from: 'problem-1' }] }, `the question "problem-1" wasn't asked about the open slot "taste"`],
+    ['an open question with no word on its lean', { ...DRAFTED, open: [{ slot: 'taste', slug: 'feel', text: 'How?' }] }, 'open.0.from'],
   ])('refuses a draft with %s', async (_, reply, said) => {
     const { models } = stubModels('draft', reply);
     const problem = problemOf(await models.draft(INPUT));
