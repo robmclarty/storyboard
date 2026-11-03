@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The core and the first interview
 
-**Current step:** 13 — docs(research): record the keyframes redraft against the original
+**Current step:** none (at the boundary)
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -35,7 +35,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 10. feat(draft): draft, check and play back, then write on accept
 - ☑ 11. feat(cli): run one interview turn from the command line
 - ☑ 12. feat(front): drive the first interview from the Claude Code skill
-- ☐ 13. docs(research): record the keyframes redraft against the original
+- ☑ 13. docs(research): record the keyframes redraft against the original
 - ☑ 14. feat(brief): stamp each log entry with the call that wrote it
 - ☑ 15. feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
 
@@ -49,7 +49,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - [x] Tell the draft model keyframes' budgets (60 words an item, 7 principles, 12 constraints, 20 decisions, 12 taste, 10 open questions, 10 ideas, 2000 words), since over-budget fails --strict and the emitter doesn't trim
 - [x] Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle
 - [x] test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for
-- [ ] Act on the redraft record's nine lens suggestions (docs/research/keyframes-redraft.md): raise the caps, ask for testable constraints and concrete decision forks, ask what the person makes and what it isn't, ask for ideas, and give a Question a lean only when it answers it
+- [x] Act on the redraft record's nine lens suggestions (docs/research/keyframes-redraft.md): raise the caps, ask for testable constraints and concrete decision forks, ask what the person makes and what it isn't, ask for ideas, and give a Question a lean only when it answers it
 
 ## Harvest  *(run `/plumbbob:harvest` at each step boundary, after green)*
 
@@ -75,6 +75,8 @@ Harvest results this boundary:
 - **blocker**: park 3 · Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle → the live redraft at this stop can't run on the subscription until the frontier provider is a setting
 - 2026-10-30, at range 5 of 5's stop: 1 parked idea, classified.
 - **tangent**: park 4 · test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for → the extra key is ignored under the default provider, so both tests pass and mean what they did
+- 2026-11-03, at the step 13 boundary: 1 parked idea, classified.
+- **tangent**: park 5 · Act on the redraft record's nine lens suggestions (docs/research/keyframes-redraft.md): raise the caps, ask for testable constraints and concrete decision forks, ask what the person makes and what it isn't, ask for ideas, and give a Question a lean only when it answers it → every step has landed and the plan wasn't wrong, so the lens fixes belong to the next goal, which the record already argues for
 
 ## Log
 
@@ -658,3 +660,45 @@ folder, so it rides the branch into the PR.)*
   **4.** A claude CLI failure is a refusal, like any other unreachable model
 
   `claude_cli_error` (not installed, startup or stall timeout, an early exit) and a `provider_auth_error` from the CLI were bugs to `ask` before, so they would have thrown and exited 2 as an unexpected error. Now they come back as refusals that name the call and model: `interpret, on the frontier model opus: the claude CLI isn't logged in: …`. That's the message you'd see at the redraft if the login has lapsed.
+
+- 2026-11-03 — step 13 checkpointed · f5006451a — docs(research): record the keyframes redraft against the original (4697m)
+
+  **Summary**: `docs/research/keyframes-redraft.md` records the live redraft: the four rounds it asked, the draft set beside keyframes' hand-written Intent and its P, C, D, T, Q and I items, each marked matched, partly or missed, the 18 items the draft added, and nine things the misses suggest for the lenses. Of the 32 hand-written items the draft has 10 (31%), only 3 of them strictly; of the draft's 26 items the owner keeps all 26, as a consideration rather than the plan. The owner approved the matched, partly and missed calls, and the whole draft now sits in `~/Projects/keyframes/docs/storyboard-redraft.md`, outside keyframes' repo.
+
+  1. The interview drafted after four rounds, because both lenses hit their cap
+  2. The owner keeps every item, as a consideration for keyframes' plan
+  3. I counted "partly" as had, and give the strict figure beside it
+  4. The misses point at the caps, the constraints question and the decisions bank, and they're parked
+
+  **Readout**:
+
+  ```text
+  check        green: 10 of 10 checks
+  done-when    met
+  decisions    2 of 2 honored
+  constraints  9 of 9 honored
+  seam         held: 1 of 1 declared, no strays
+  diff         +220 -0 across 1 file
+               - docs/research/keyframes-redraft.md +220 -0
+  spent        78h 17m · 25 turns · 4s gate · green first run
+  ```
+
+  **Verdict**: ● Plumb
+
+  **Recommendation**: Land step 13. The record is complete, its calls and both shares are the owner's, and the lens follow-ups ride P5 to the finish's harvest rather than reopening this goal.
+
+  **1.** The interview drafted after four rounds, because both lenses hit their cap
+
+  Nineteen calls in all: intake, an intent round of four, a frame round of two, an intent round of one, then a draft at call 5 with prior art and ideas never asked. The playback became the asking channel: the owner's reply to the Questions chunk answered ten questions at once, and the redraft took them in. The accepted draft passes `keyframes check --strict` with no findings, at 899 of 2,000 words. The session lives in `~/Projects/storyboard/scratch/keyframes/`, outside every repo.
+
+  **2.** The owner keeps every item, as a consideration for keyframes' plan
+
+  At this pause the owner kept everything the interview produced, but not in keyframes' plan yet. So the record's Keeps column reads "kept, as a consideration" on all 18 added items, and the second share is 26 of 26. At the owner's direction I copied the accepted draft, unchanged, to `~/Projects/keyframes/docs/storyboard-redraft.md`, under a two-line note saying it's a consideration and not in force. That folder is outside keyframes' repo (`code/keyframes/`) and every other one, so nothing was written into a repo but this one, and the only file this step changed here is the record.
+
+  **3.** I counted "partly" as had, and give the strict figure beside it
+
+  A partly is the same direction in a narrower scope or another section: P2 (expression-first) shows up as the draft's C1 (never-prevent-creativity), and D8 (grow-by-scope) and I2 (scoped-slice) as an open Question about storing keyframes in short files. Counted strictly, the draft has 3 of 32 (9%). Constraints are the starkest: none of the five hand-written ones, all testable invariants, came back. The owner agreed with the calls as marked.
+
+  **4.** The misses point at the caps, the constraints question and the decisions bank, and they're parked
+
+  The record lists nine. The three biggest: the caps starved both lenses; the constraints question narrowed to where the checks run, when every hand-written constraint is something a test holds; and "what have you decided?" got "nothing settled", while the original has nine decisions, every one a fork in the file's format. One more is the draft's, not a lens's: D18 (open-becomes-question) puts the slot's latest default beside each Question, and it landed on the wrong questions. The owner agreed with the suggestions, so acting on them is parked as P5 for a later goal; none of them is built here.
