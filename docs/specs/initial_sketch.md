@@ -6,6 +6,11 @@ trellis, night-shift), and one over industry tools, open source and papers.
 
 The planner is named storyboard, and it will publish as `@robmclarty/storyboard`.
 
+Revised 2026-11-02, after the first live interview
+([`research/keyframes-redraft.md`](../research/keyframes-redraft.md)): the
+[two starting points](#two-starting-points), the rule for an item the code contradicts, the first
+open question, and the build order's next step.
+
 ## The idea
 
 storyboard interviews a person the way 20 questions works: open and broad first, then narrow, each
@@ -168,6 +173,55 @@ is a template over the brief, not a model call.
 | ridgeline, if revived | `spec.md`, `constraints.md` with a `## Check Command`, `taste.md` and `design.md`, as `spec-to-ridgeline` maps them |
 | A person | The same files, read top to bottom |
 
+## Two starting points
+
+storyboard starts from one of two places, and the owner's call on 2026-11-02 makes both its
+purpose:
+
+- **A new project.** The interview is the first definition the project has. Its draft is the
+  `keyframes.md` that harnesses everything after it, people and agents alike, and the other
+  artifacts grow out of it: `spec.md`, the design, the map. On accept, storyboard also hands over
+  keyframes' agent snippet for `AGENTS.md`, so the agents read the plan from the first commit.
+- **A project that already exists.** The plan reflects what's there, so that keyframes becomes a
+  new constraint to build forward on without blocking the project as it stands. It passes
+  `keyframes check --strict` in the real repo on the day it lands. Anything that would have to be
+  left out to pass isn't true of the project, and it's left out.
+
+The nine sections split by where their truth lives, and the two starting points reach each kind
+differently:
+
+| Lives in | Sections | New project | Existing project |
+| --- | --- | --- | --- |
+| The owner's head | Intent, Principles, Taste | Asked | Asked, after reading |
+| Forks the owner took | Decisions, Questions, Ideas | Asked as forks, both sides offered | Read from decision records and docs, then placed |
+| The artifact | Map, Scenarios, `held-by:` pointers | Derived, never asked: concepts with no paths, journeys lifted from "done looks like" | Read from the tree, the tests, the rules and the gate; the owner supplies only the `because:` |
+
+The seam in one line: keyframes reads the tree, storyboard reads the prose, and a person writes
+the why.
+
+Rules that hold for both:
+
+- **Derive the artifact sections; don't interview for them.** The Map comes from the tree: at most
+  seven parts, the folders a newcomer would name, with `paths:` that exist. For a new project it's
+  three to five concepts with no paths, which the format allows, and paths arrive with `(new)` as
+  code lands. Scenarios are already in the frame's "done looks like" answers: any "someone does X,
+  and Y holds" is lifted into one, and the behavior lens asks only about what's still empty after
+  that.
+- **`keyframes check --json` is the gap detector.** An empty count, such as `map 0 parts` or
+  `constraints 7 · 7 unlinked`, becomes one playback chunk, not one question per item: "None of
+  these can be checked yet. Which could a test hold, and what would it be called?" A
+  `broken-pointer` on a pointer the reader proposed means the claim was wrong, and the pointer
+  goes, never a guessed `(new)`.
+- **The artifact gives the what; the owner gives the why.** For an existing project, rule ids, test
+  names and gate entries are the `held-by:` candidates, and the interview asks only for the
+  `because:`. The redraft's misses were all of this kind: every hand-written constraint was a
+  property a test holds, and an interview from memory had no way to see `rules/` or `test/`.
+- **The budgets are the ceiling, and detail goes sideways.** Map at most 7, Scenarios at most 10,
+  2,000 words, ten minutes to read. `architecture.md` and `spec.md` hold the rest. The artifact
+  sections come as a second, optional pass after the intent draft is accepted, the way the build
+  order already stages the behavior and architecture lenses: the person gets a passing plan first,
+  and the artifact sections arrive when there's an artifact.
+
 ## Existing projects
 
 storyboard can start from a project that already exists, not only from an idea. This is keyframes'
@@ -203,10 +257,14 @@ in a clause:
 | **core** | Holds everywhere | The root plan |
 | **part** | Holds only inside one part | That part's plan |
 | **log** | History: a superseded call, or a detail that isn't a standing rule | The log, untouched |
+| **omitted** | The code contradicts it, or `check` can't resolve it, so it isn't true of the project today | Nowhere in force. The table shows it with the evidence in a clause |
 
-An item that looks stale, or that the code contradicts, isn't dropped: it becomes an open
-Question, with the evidence beside it. Each proposed item names its source, such as
-"plumbbob D12", so the person can trace it back to the log.
+An item that looks stale, or that the code contradicts, isn't true of the project, so it never
+enters the plan as in force: not a Constraint, a Decision or a Scenario (the owner's call,
+2026-11-02). It isn't dropped silently either: the table shows it as omitted, with the evidence,
+and the person may take it back as a Question, or mark its target `(new)` when it's planned rather
+than past. Each proposed item names its source, such as "plumbbob D12", so the person can trace it
+back to the log.
 
 ### The rules it keeps
 
@@ -273,23 +331,34 @@ of the pilot repos.
 
 ## Build order, when it's time
 
-1. The brief's schema and the slot board, with the scheduler as plain code under tests.
-2. Intake, the intent lens and the keyframes emitter, checked by `keyframes check`. Test it by
-   redrafting one pilot repo's plan and comparing the two.
-3. Existing projects: read a repo and its docs, propose each item's placement, and on acceptance
-   write the root plan, the part plans and any log. Score it on plumbbob against Rob's hand-written
-   root plan.
-4. The behavior lens, the spec emitter, and the plumbbob and volley adapters.
+1. *Done, 2026-10-28.* The brief's schema and the slot board, with the scheduler as plain code
+   under tests.
+2. *Done, 2026-11-02.* Intake, the intent lens and the keyframes emitter, checked by
+   `keyframes check`. Tested by redrafting keyframes' own plan from memory and comparing the two
+   ([`research/keyframes-redraft.md`](../research/keyframes-redraft.md)).
+   - *Next, before any new lens:* the fixes that comparison asks for, the nine in the record and
+     the seven after them: the caps and the scheduler's order, a question for testable
+     constraints and one for concrete decision forks, what the person makes and what it isn't,
+     one question for ideas, a lean only where it answers its question, and the agent snippet on
+     accept.
+3. Existing projects: read a repo and its docs, propose each item's placement (core, part, log or
+   omitted), and on acceptance write the root plan, the part plans and any log, each passing
+   `check --strict` in the repo. Score it on plumbbob against Rob's hand-written root plan, which
+   the pilot playbook has him write first.
+4. The behavior lens and the spec emitter, with Scenarios lifted from the frame's answers before
+   the lens asks anything, and the plumbbob and volley adapters.
 5. The design lens: tiles and tokens.
-6. The architecture lens.
+6. The architecture lens, with the Map derived from the tree, or from concepts with no paths for a
+   new project, before the lens asks anything.
 7. Divergence sampling, asking only where drafts disagree. Add it once the plain scheduler is shown
    to over-ask.
 
 ## Open questions
 
-- For a new idea in an existing repo, does storyboard read the repo before it asks, as ridgeline's
-  shaper does, or start from the person's words alone? (To split an existing project, it must
-  read first.)
+- *Resolved 2026-11-02, by the owner:* when there's a repo, storyboard reads it before it asks,
+  whether the work is a new idea in it or the project as it stands. The reading gives the Map, the
+  Scenarios and the `held-by:` candidates, and the interview asks for what only the person knows
+  ([Two starting points](#two-starting-points)).
 - Where does a part's plan live when the part isn't a folder, such as a concern that cuts across
   modules?
 - How does an item drawn from a log keep its trace back to the entry without spending the plan's

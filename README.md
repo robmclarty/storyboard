@@ -14,13 +14,17 @@ ridgeline or a person.
 
 In animation, storyboards come before keyframes, and they're drawn broad before they're tight.
 
+Where storyboard ends and keyframes begins, in one line: keyframes reads the tree, storyboard
+reads the prose, and a person writes the why.
+
 ## Status
 
 The first interview runs end to end, from the command line, for a new project: intake's three
 open questions, the frame and intent lenses, a drafted `keyframes.md` played back a chunk at a
 time, and an accept that writes it only when `keyframes check --strict` passes. Existing
-projects, the behavior, design and architecture lenses, and `spec.md` come later. No live
-interview has been run yet, so the system prompts are first drafts.
+projects, the behavior, design and architecture lenses, and `spec.md` come later. One live
+interview has run, redrafting keyframes' own plan from its owner's memory
+([the record](docs/research/keyframes-redraft.md)), and the system prompts are still first drafts.
 
 - [The sketch](docs/specs/initial_sketch.md) is the idea, the reasoning behind it, and the build
   order.

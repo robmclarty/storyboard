@@ -218,3 +218,47 @@ should. The section below is about what it could have asked to reach the rest.
    Q9 (later-ideas) are the slots' own prompts, not open questions the owner holds. The intent
    rubric should name them among the defaults to steer away from, or the draft should hold them
    back from the Questions when the slot was never asked.
+
+## What else the redraft and the build log suggest
+
+Added 2026-11-02, after the owner kept the nine above and set storyboard's
+[two starting points](../specs/initial_sketch.md#two-starting-points). These came from setting
+the draft beside the repo rather than beside the hand-written plan, and from the build log's own
+open follow-ups.
+
+1. **Map and Scenarios are derived, not asked.** The draft has neither, as D5 intends, and the
+   reason is structural: they live in the artifact, not in the owner's head. The Map comes from
+   the tree, at most seven parts with `paths:` that exist, or three to five concepts with no
+   paths for a new project. Scenarios are already in the frame's "done looks like" answers: the
+   redraft's Intent holds two verbatim, the paired agent run and "when something unintended gets
+   through, it's recorded". The draft step lifts them, and the behavior lens asks only about
+   what's empty after that.
+2. **`check --json` is the gap detector.** On the draft it reports `constraints 7 · 7 unlinked`.
+   That's one playback chunk, "none of these can be checked yet; which could a test hold, and
+   what would it be called?", not a round of questions. For an existing project, a
+   `broken-pointer` on a pointer the reader proposed means the claim was wrong, and the pointer
+   goes.
+3. **For an existing project, the artifact gives the what and the owner the why.** Every
+   hand-written constraint is held by a rule id or a test name. The reader proposes "C1
+   read-only-check, held by `rules/no-network.yml`", and the interview asks only for the
+   `because:`. The emitter and the draft prompt know nothing of `held-by:`, `paths:` or `(new)`
+   today, so this is emitter work before it's lens work.
+4. **Accept should hand over the agent snippet.** `storyboard turn --accept` writes `keyframes.md`
+   and nothing else, and `src/` and `skills/` never mention the snippet or `AGENTS.md`. For a new
+   project the plan is meant to harness the agents from the first commit, and keyframes' `init`
+   prints the snippet for exactly this. Accept should print it too, or say where it is.
+5. **The scheduler's order starved the frame, and D13 names the fix.** The step-14 review
+   predicted it: a Partial frame slot scores half, so the intent lens's full round comes first
+   and the frame's follow-ups wait. In the live run they came in round 3, and prior art was never
+   asked. D13's cheap next step is a prerequisite: the intent lens waits until the frame's
+   impact-3 slots are at least Partial. That's a scheduler change, not a lens edit, and it goes
+   with raising the caps (the first of the nine above).
+6. **A lean comes from the question it answers.** The eighth note's wrong leans come from D18's "latest
+   default": the recommended answer of the last question asked about the slot, attached to a
+   Question whose text the draft wrote afresh. The draft prompt should write each open Question
+   and its lean together, and give no lean when none of the slot's questions asked that.
+7. **The existing-project test has a dependency outside this repo.** The sketch scores build
+   order step 3 on plumbbob against Rob's hand-written root plan, and C7 keeps storyboard out of
+   the pilot repos. The pilot playbook has Rob write that plan by hand first, and plumbbob's
+   `docs/keyframes-split-trial.md` runs the blind draft from a worktree into a folder outside the
+   repo. Until the hand-written plan exists, step 3 can be built but not scored.
