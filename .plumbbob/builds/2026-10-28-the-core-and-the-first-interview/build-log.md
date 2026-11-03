@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The core and the first interview
 
-**Current step:** 15 — feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
+**Current step:** 13 — docs(research): record the keyframes redraft against the original
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -37,7 +37,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 12. feat(front): drive the first interview from the Claude Code skill
 - ☐ 13. docs(research): record the keyframes redraft against the original
 - ☑ 14. feat(brief): stamp each log entry with the call that wrote it
-- ☐ 15. feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
+- ☑ 15. feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter
 
 ## Park list
 
@@ -48,7 +48,8 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - [x] Stamp each answers.jsonl entry with the number of the storyboard turn call that wrote it, so the log stays one line per event but groups into one exchange per call (the range 1 stop's call on D11)
 - [x] Tell the draft model keyframes' budgets (60 words an item, 7 principles, 12 constraints, 20 decisions, 12 taste, 10 open questions, 10 ideas, 2000 words), since over-budget fails --strict and the emitter doesn't trim
 - [x] Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle
-- [ ] test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for
+- [x] test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for
+- [ ] Act on the redraft record's nine lens suggestions (docs/research/keyframes-redraft.md): raise the caps, ask for testable constraints and concrete decision forks, ask what the person makes and what it isn't, ask for ideas, and give a Question a lean only when it answers it
 
 ## Harvest  *(run `/plumbbob:harvest` at each step boundary, after green)*
 
@@ -72,6 +73,8 @@ Harvest results this boundary:
 - **tangent**: park 2 · Tell the draft model keyframes' budgets (60 words an item, 7 principles, 12 constraints, 20 decisions, 12 taste, 10 open questions, 10 ideas, 2000 words), since over-budget fails --strict and the emitter doesn't trim → the plan isn't wrong, since step 7's rubric or step 8's draft prompt can carry the budgets inside their own seams
 - 2026-10-30, at range 3 of 5's stop: 1 parked idea, classified.
 - **blocker**: park 3 · Run the frontier calls through the claude CLI on the owner's Claude subscription (fascicle's claude_cli provider, OAuth), so the live redraft needs no ANTHROPIC_API_KEY; it changes D7 (native-transports), and the models edge would start a process through fascicle → the live redraft at this stop can't run on the subscription until the frontier provider is a setting
+- 2026-10-30, at range 5 of 5's stop: 1 parked idea, classified.
+- **tangent**: park 4 · test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for → the extra key is ignored under the default provider, so both tests pass and mean what they did
 
 ## Log
 
@@ -591,3 +594,67 @@ folder, so it rides the branch into the PR.)*
   **5.** Three choices are cheap to change before the live run
 
   `src/flow.ts` awaits each step rather than composing fascicle's primitives, since one call is a straight line and a session spans calls through its files, so I changed the map's `flow` row from "the fascicle flow" to say so. The skill keeps `disable-model-invocation`, so you start an interview by typing the command, as plumbbob's skills do. And the plugin doesn't put `storyboard` on the PATH by itself, which is why section 4 starts with linking it.
+
+- 2026-10-30 — step 15 checkpointed · 2df89db1c — feat(models): choose the frontier provider: the claude CLI, Anthropic or OpenRouter (1 drift, 12m)
+- 2026-10-30 — range 5 of 5's stop recorded — the live redraft, which only you can run: log in to Claude or set a key, wake the mini, and answer as keyframes' owner into the scratch directory ([D15 (redraft-keyframes)](intent.md#d15))
+
+  **Summary**: `STORYBOARD_FRONTIER_PROVIDER` now picks how the frontier model is reached: by default the `claude` command on your own Claude login, which needs no key, or Anthropic's or OpenRouter's API, each with its own key. `storyboard` asks only for the settings the chosen provider needs, and refuses a provider outside the three. The claude CLI runs with no tools, no MCP servers and no settings files, so it can only answer and never reads the project. A CLI that isn't logged in, isn't installed or exits early comes back as a refusal, not a crash. Tests on fascicle's stub engine run `interpret`, `phrase` and `draft` on each provider, and the help, the README and the architecture say so.
+
+  1. Two test files outside the seam changed by a line each
+  2. The claude CLI gets no tools, no MCP servers and no settings files
+  3. What only the live run can prove
+  4. A claude CLI failure is a refusal, like any other unreachable model
+
+  **Readout**:
+
+  ```text
+  steps        1 of 1 landed
+               - 15 2df89db
+  check        green: 10 of 10 checks, 1 landing
+  done-when    met
+  decisions    honored
+               - D21 (frontier-provider)
+               - D7 (native-transports)
+               - D9 (models-injected)
+               - D15 (redraft-keyframes)
+  constraints  9 of 9 honored
+  seam         strayed: 2 paths outside step 15's seam
+               - src/__tests__/draft.test.ts
+               - src/__tests__/intake.test.ts
+  diff         +334 -125 across 15 files
+               - README.md +14 -4
+               - docs/architecture.md +6 -2
+               - src/__tests__/cli.test.ts +41 -8
+               - src/__tests__/draft.test.ts +1 -1
+               - src/__tests__/intake.test.ts +1 -1
+               - src/cli.ts +13 -6
+               - src/models/__tests__/call.test.ts +13 -1
+               - and 8 more
+  spent        12 min · green first run at every landing · 1 drift warning
+  ```
+
+  **Verdict**: ◐ A hair off (seam strayed)
+
+  **Harvested**: 1 of 4 parked ideas open
+
+  | Park | What it is | Why it matters | Lean |
+  | --- | --- | --- | --- |
+  | P4 · Stale key in test envs | test/e2e/interview.test.ts and test/contract/turn-json.test.ts still set ANTHROPIC_API_KEY, which the default claude-cli provider never reads; drop it or set STORYBOARD_FRONTIER_PROVIDER so the env says which provider they stand for | their env reads as if they stand for the anthropic provider, which no longer matches the default | tangent: the extra key is ignored under the default provider, so both tests pass and mean what they did |
+
+  **Recommendation**: Run the live redraft now, on the default claude-cli provider, and keep P4 as a tangent. Setup is `claude` logged in, the mini awake, and three exports (`STORYBOARD_LOCAL_MODEL`, `OLLAMA_HOST`, and `STORYBOARD_FRONTIER_MODEL=opus`), with no key. Then answer as keyframes' owner from `~/Projects/storyboard/scratch/keyframes/`. The first turn past intake is the one test of section 3, and if it refuses, `STORYBOARD_FRONTIER_PROVIDER=anthropic` with a key is the fallback that's already built.
+
+  **1.** Two test files outside the seam changed by a line each
+
+  The frontier calls now take the provider with the model, so `modelsOn` takes `frontier: { provider, model }` instead of a bare id. `src/__tests__/draft.test.ts` and `src/__tests__/intake.test.ts` build their models with `modelsOn`, so each needed its one call updated to the new shape, with no other change. That's why the verdict reads a hair off. The alternative, an optional provider on `modelsOn` that falls back to some default, would have kept those files untouched, but only by putting a second default beside the one in `settingsOf`.
+
+  **2.** The claude CLI gets no tools, no MCP servers and no settings files
+
+  Every call on the claude CLI passes `--strict-mcp-config --tools ""`. `--tools ""` turns off every built-in tool (the CLI's help documents it), and `--strict-mcp-config` with no `--mcp-config` loads no MCP servers. The engine config adds `auth_mode: 'oauth'`, so fascicle hands the CLI your environment but scrubs `ANTHROPIC_API_KEY` from it, and `setting_sources: []`. That last one matters: fascicle's default is `project,local`, which would load the project's hooks and its `CLAUDE.md` into every call. That means reading the project, and in this repo it would run checkride's stop hook on each model call. I checked the CLI binary (2.1.309): an empty `--setting-sources` parses to no sources, not an error.
+
+  **3.** What only the live run can prove
+
+  No offline test can show that the claude CLI answers on your login with these flags. One thing in particular is unverified: whether `--tools ""` sits well with the CLI's `--json-schema`, which fascicle passes for every schema'd call. If it doesn't, the reply still comes back as text, our prompts ask for the JSON object alone, and fascicle reads JSON out of the text with one repair pass. So the likely worst case is a refusal that names the call, not a guessed value. The first `storyboard turn` that reaches `interpret` will settle it.
+
+  **4.** A claude CLI failure is a refusal, like any other unreachable model
+
+  `claude_cli_error` (not installed, startup or stall timeout, an early exit) and a `provider_auth_error` from the CLI were bugs to `ask` before, so they would have thrown and exited 2 as an unexpected error. Now they come back as refusals that name the call and model: `interpret, on the frontier model opus: the claude CLI isn't logged in: …`. That's the message you'd see at the redraft if the login has lapsed.
