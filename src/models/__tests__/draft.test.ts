@@ -30,9 +30,22 @@ const INPUT: Drafting = {
 
 const DRAFTED: Drafted = {
   intent: 'Inkwell keeps one person’s notes where they can find them.',
-  items: [{ section: 'decisions', slug: 'sqlite', text: 'Notes live in one SQLite file.', because: 'One file is one thing to back up.' }],
+  items: [{ section: 'decisions', slug: 'sqlite', text: 'Notes live in one SQLite file.', because: 'One file is one thing to back up.', heldBy: null }],
   open: [{ slot: 'taste', slug: 'how-it-feels', text: 'Which word fits how it should feel to use?', from: 'taste-1' }],
 };
+
+/** A constraint held by its test, a scenario held by review, and an item held by nothing, as the model gives them. */
+const HELD: Drafted['items'] = [
+  {
+    section: 'constraints',
+    slug: 'one-writer',
+    text: 'Only the sync worker writes to the database.',
+    because: null,
+    heldBy: [{ kind: 'file', path: 'test/writes.test.ts', text: 'only the sync worker writes' }],
+  },
+  { section: 'constraints', slug: 'no-network', text: 'It never reaches the network, as the offline test shows.', because: null, heldBy: null },
+  { section: 'scenarios', slug: 'offline-edit', text: 'Someone edits a note on a plane, and it syncs once they land.', because: null, heldBy: [{ kind: 'review' }, { kind: 'file', path: 'test/sync.test.ts', text: null }] },
+];
 
 describe('draft', () => {
   test('reaches the frontier model with its schema and room for a whole plan, and gives the items', async () => {
@@ -78,6 +91,21 @@ describe('draft', () => {
     expect(prompt).toContain('"code": "over-budget"');
   });
 
+  test('takes a scenario, and what holds a constraint or a scenario as data: a file with or without its test, or review', async () => {
+    const { models } = stubModels('draft', { ...DRAFTED, items: HELD });
+    expect(valueOf(await models.draft(INPUT)).items).toEqual(HELD);
+  });
+
+  test('tells the model to lift scenarios from done, and to point at a test only when the person named its file', async () => {
+    const { models, seen } = stubModels('draft', DRAFTED);
+    valueOf(await models.draft(INPUT));
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain('Lift a scenario from each statement in the done slot that reads as someone doing something and\n  something holding');
+    expect(system).toContain('ten\n  at most');
+    expect(system).toContain("When they named a test but no file, keep\n  the test's name in the item's text and leave \"heldBy\" null: never make up a path.");
+    expect(system).toContain('held by review');
+  });
+
   test('takes a draft with no open slots when none is open', async () => {
     const { models, seen } = stubModels('draft', { ...DRAFTED, open: [] });
     expect(valueOf(await models.draft({ ...INPUT, open: [] })).open).toEqual([]);
@@ -94,7 +122,12 @@ describe('draft', () => {
   test.each([
     ['no Intent', { ...DRAFTED, intent: ' ' }, 'intent'],
     ['a decision that does not say why', { ...DRAFTED, items: [{ ...DRAFTED.items[0], because: null }] }, `the decision "sqlite" doesn't say why`],
-    ['an item in a section the plan has no slot for', { ...DRAFTED, items: [{ ...DRAFTED.items[0], section: 'scenarios' }] }, 'items.0.section'],
+    ['a Map part, which no draft writes', { ...DRAFTED, items: [{ ...DRAFTED.items[0], section: 'map' }] }, 'items.0.section'],
+    ['a decision that says what holds it', { ...DRAFTED, items: [{ ...DRAFTED.items[0], heldBy: [{ kind: 'review' }] }] }, 'the decisions item "sqlite" says what holds it'],
+    ['a constraint held by nothing', { ...DRAFTED, items: [{ ...HELD[0], heldBy: [] }] }, 'the item "one-writer" is held by nothing, which is null'],
+    ['a pointer of a kind keyframes has no word for', { ...DRAFTED, items: [{ ...HELD[0], heldBy: [{ kind: 'rule', path: 'rules/x.yml' }] }] }, 'items.0.heldBy.0'],
+    ['a file pointer with no path', { ...DRAFTED, items: [{ ...HELD[0], heldBy: [{ kind: 'file', path: ' ', text: null }] }] }, 'items.0.heldBy.0.path'],
+    ['an item with no word on what holds it', { ...DRAFTED, items: [{ section: 'taste', slug: 'quiet', text: 'Quiet.', because: null }] }, 'items.0.heldBy'],
     ['an open slot asked about twice', { ...DRAFTED, open: [DRAFTED.open[0], DRAFTED.open[0]] }, 'the open slot "taste" has two questions'],
     ['a question for a slot it was not given', { ...DRAFTED, open: [{ ...DRAFTED.open[0], slot: 'problem' }] }, 'open.0.slot'],
     ['a lean from a question not about its slot', { ...DRAFTED, open: [{ ...DRAFTED.open[0], from: 'problem-1' }] }, `the question "problem-1" wasn't asked about the open slot "taste"`],

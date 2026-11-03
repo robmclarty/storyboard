@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { readSlot, replay, type Brief, type Entry, type Read, type Slot } from '../brief/index.js';
 import { draftPlan } from '../draft.js';
+import { check } from '../keyframes.js';
 import type { Lens } from '../lens.js';
 import { modelsOn } from '../models/index.js';
 import { PACING, schedule } from '../scheduler.js';
@@ -28,16 +29,17 @@ const valueOf = <T>(read: Read<T>): T => {
 
 const SLOTS: readonly Slot[] = [
   valueOf(readSlot('frame', { id: 'problem', holds: 'The problem it solves', impact: '3', lands: 'Intent' })),
+  valueOf(readSlot('frame', { id: 'done', holds: 'What done looks like', impact: '3', lands: 'Intent' })),
   valueOf(readSlot('intent', { id: 'taste', holds: 'How it should feel', impact: '2', lands: 'Taste' })),
   valueOf(readSlot('intent', { id: 'ideas', holds: 'What might come later', impact: '1', lands: 'Ideas' })),
 ];
 
 const LENSES: readonly Lens[] = [
-  { name: 'frame', slots: [SLOTS[0]!], clear: new Map([['problem', 'Who has it, and why today falls short.']]), questions: [], rubric: '# Frame: rubric' },
-  { name: 'intent', slots: [SLOTS[1]!, SLOTS[2]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
+  { name: 'frame', slots: [SLOTS[0]!, SLOTS[1]!], clear: new Map([['problem', 'Who has it, and why today falls short.']]), questions: [], rubric: '# Frame: rubric' },
+  { name: 'intent', slots: [SLOTS[2]!, SLOTS[3]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
 ];
 
-/** The problem Clear; taste asked about twice, each question recommending its own answer, but left Partial; ideas never asked. */
+/** The problem and done Clear; taste asked about twice, each question recommending its own answer, but left Partial; ideas never asked. */
 const ENTRIES: readonly Entry[] = [
   {
     kind: 'asked',
@@ -58,6 +60,7 @@ const ENTRIES: readonly Entry[] = [
     ],
     updates: [
       { slot: 'problem', status: 'clear', value: ['Notes get lost between devices.'] },
+      { slot: 'done', status: 'clear', value: ['Someone edits a note on a plane, and it syncs once they land.'] },
       { slot: 'taste', status: 'partial', value: ['Calm.'] },
     ],
   },
@@ -179,6 +182,56 @@ describe('draftPlan', () => {
     expect(before).toContain('## Intent\n\nNotes.');
     expect(before).not.toContain('keyframes check found');
     expect(before).not.toContain("didn't reach");
+  });
+
+  test('a statement of done the model lifts as a Scenario is staged as S1', async () => {
+    const { models, prompts } = drafting({
+      intent: 'Notes get lost between devices.',
+      items: [{ section: 'scenarios', slug: 'offline-edit', text: 'Someone edits a note on a plane, and it syncs once they land.', because: null, heldBy: null }],
+      open: [],
+    });
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    expect(prompts[0]).toContain('"Someone edits a note on a plane, and it syncs once they land."');
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).toContain('## Scenarios\n\n- **S1 (offline-edit)**: Someone edits a note on a plane, and it syncs once they land.\n');
+    expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith('## Scenarios'))).toBe(true);
+  });
+
+  test('a constraint whose answer named its test and file is staged held by it, marked (new), and the check is clean', async () => {
+    const { models } = drafting({
+      intent: 'Notes get lost between devices.',
+      items: [
+        {
+          section: 'constraints',
+          slug: 'one-writer',
+          text: 'Only the sync worker writes to the database.',
+          because: null,
+          heldBy: [{ kind: 'file', path: 'test/writes.test.ts', text: 'only the sync worker writes' }],
+        },
+        { section: 'constraints', slug: 'small-payloads', text: 'A sync payload stays under 64 KiB.', because: null, heldBy: [{ kind: 'review' }] },
+      ],
+      open: [],
+    });
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).toContain(
+      '- **C1 (one-writer)**: Only the sync worker writes to the database.\n  - held-by: file:test/writes.test.ts#"only the sync worker writes" (new)\n',
+    );
+    expect(staged).toContain('- **C2 (small-payloads)**: A sync payload stays under 64 KiB.\n  - held-by: review\n');
+    expect(await check(store.staged)).toMatchObject({ kind: 'checked', exit: 0, errors: 0, warnings: 0 });
+    expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith('## What keyframes check found'))).toBe(false);
+  });
+
+  test('a constraint whose answer named a test but no file is staged unlinked, with the name in its text', async () => {
+    const { models } = drafting({
+      intent: 'Notes get lost between devices.',
+      items: [{ section: 'constraints', slug: 'no-writes', text: 'The check writes nothing, as its "writes nothing" test shows.', because: null, heldBy: null }],
+      open: [],
+    });
+    valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).toContain('- **C1 (no-writes)**: The check writes nothing, as its "writes nothing" test shows.\n');
+    expect(staged).not.toContain('held-by:');
   });
 
   test('passes a refusal from the model on, and stages nothing', async () => {

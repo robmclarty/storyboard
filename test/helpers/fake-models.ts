@@ -91,6 +91,7 @@ const itemize = ({ slots, open }: Drafting): Drafted => {
         slug: `${slot.id}-${index + 1}`,
         text,
         because: section === 'decisions' ? 'The person said so.' : null,
+        heldBy: null,
       }));
     }),
     open: open.map(({ slot, asked }) => ({

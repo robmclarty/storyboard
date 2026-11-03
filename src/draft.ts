@@ -11,7 +11,9 @@ import type { Event, Next } from './turn.js';
 // (staged-draft)). A draft that fails goes back to the model once with the findings, and whatever
 // still fails is played back as a chunk of its own, never hidden (D4 (clean-to-accept)). The model
 // is offered only the open slots the interview asked about, and an open slot it never asked about
-// is named in a last chunk of its own, so the person can add to it (D9 (unasked-stays-open)).
+// is named in a last chunk of its own, so the person can add to it (D9 (unasked-stays-open)). Every
+// file a draft points at is marked `(new)`, since the draft reads nothing of the project, and the
+// staged draft is checked where nothing resolves (D10 (pointers-new), C10 (draft-blind)).
 // Accepting checks the staged draft again and copies it only when it's clean (C4 (write-on-accept)).
 
 /** What a draft is drafted for. */
@@ -63,11 +65,17 @@ const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
 const leanOf = ({ open }: Drafting, slot: string, from: string | null): string | null =>
   from === null ? null : (open.find((each) => each.slot === slot)?.asked.find((question) => question.id === from)?.recommended ?? null);
 
+/** An item as the emitter takes it: what holds it, if anything, with every file it points at marked planned (D10 (pointers-new)). */
+const itemOf = ({ heldBy, ...item }: Drafted['items'][number]): Draft['items'][number] =>
+  heldBy === null || heldBy === undefined
+    ? item
+    : { ...item, heldBy: heldBy.map((holder) => (holder.kind === 'review' ? holder : { ...holder, planned: true })) };
+
 /** The emitter's draft from the model's, each open question's lean taken from the brief and never from the model (C5 (open-not-guessed)). */
 const draftOf = (name: string, drafted: Drafted, drafting: Drafting): Draft => ({
   name,
   intent: drafted.intent,
-  items: drafted.items,
+  items: drafted.items.map(itemOf),
   open: drafted.open.map(({ slot, slug, text, from }) => ({ slug, text, lean: leanOf(drafting, slot, from) })),
 });
 

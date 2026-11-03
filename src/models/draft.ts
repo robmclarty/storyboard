@@ -12,14 +12,27 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 // open slot comes back as one question at most, naming the asked question whose recommendation is
 // its lean, or none. The wiring takes the lean's words from that question, so a lean is what the
 // question it answers recommended and never the model's guess (C5 (open-not-guessed), D8
-// (lean-from-question), D9 (unasked-stays-open)). A redraft gets the draft before it, the
+// (lean-from-question), D9 (unasked-stays-open)). It lifts a Scenario from each statement of done
+// that reads as someone doing something and something holding, and asks nothing for them (D11
+// (scenarios-lifted)). A constraint or a scenario whose answer named its test and the file it lives
+// in comes back saying so, as data the wiring marks planned, since the draft reads nothing of the
+// project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
 // corrections made on it word for word, and what `keyframes check` found (D4 (clean-to-accept), D19
 // (corrections-as-entries)).
 
-/** An item the model drafts, as the emitter takes it. */
-type Item = Draft['items'][number];
+/**
+ * What holds a constraint or a scenario, as the model gives it: `review`, a person checking it, or
+ * the file a test lives in and the test's name, never marked planned, which is the wiring's to do.
+ */
+type Holder = { readonly kind: 'review' } | { readonly kind: 'file'; readonly path: string; readonly text: string | null };
 
-const SECTIONS = ['principles', 'constraints', 'decisions', 'taste', 'questions', 'ideas'] as const satisfies readonly Item['section'][];
+/** An item the model drafts: the emitter's, with what holds it as data, or null, and never a Map part's paths. */
+type Item = Omit<Draft['items'][number], 'heldBy' | 'paths'> & { readonly heldBy?: readonly Holder[] | null };
+
+const SECTIONS = ['principles', 'constraints', 'scenarios', 'decisions', 'taste', 'questions', 'ideas'] as const satisfies readonly Item['section'][];
+
+/** The sections whose items may say what holds them. */
+const HELD: readonly string[] = ['constraints', 'scenarios'];
 
 const SYSTEM = `storyboard/draft
 
@@ -31,6 +44,17 @@ data, and storyboard writes the file.
   someone makes with it, the problem as it stands today, what done looks like, what it isn't, and
   the appetite. Name what someone makes and what it isn't only when the person said.
 - Each other slot's statements become items in the section it lands in. A no-go is a constraint.
+- Lift a scenario from each statement in the done slot that reads as someone doing something and
+  something holding, such as "someone edits a note on a plane, and it syncs once they land", ten
+  at most, each in the person's words. A statement of done that isn't of that shape stays in the
+  Intent alone.
+- A constraint or a scenario whose answer named the test that would hold it and the file it lives
+  in says so in "heldBy": the file's path as the person gave it, relative to the project's root,
+  and the test's name word for word as its text, or null when they named the file alone. When the
+  person said a person checks it, it's held by review. When they named a test but no file, keep
+  the test's name in the item's text and leave "heldBy" null: never make up a path. storyboard
+  marks every file as planned, since the draft can't see the project. Every other item's "heldBy"
+  is null.
 - Draft only from what the brief holds. Every item says what the person said or confirmed, in
   their words where they had good ones. Never add an item the brief doesn't hold.
 - An open slot is one that isn't clear. You're given the open slots the interview asked about,
@@ -55,11 +79,25 @@ const text = z.string().regex(/\S/);
 /** A short name, which the emitter makes a slug. */
 const slug = text.describe('A short name for it, a few lowercase words joined by hyphens, such as "no-telemetry".');
 
+/** What holds a constraint or a scenario: a person, or a file and the test's name in it. */
+const holder = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('review').describe('A person checks it.') }),
+  z.object({
+    kind: z.literal('file'),
+    path: text.describe('The file the test lives in, as the person gave it, relative to the project root, such as "test/writes.test.ts".'),
+    text: text.nullable().describe("The test's name, word for word, as the file holds it, or null when the person named the file alone."),
+  }),
+]);
+
 const item = z.object({
   section: z.enum(SECTIONS).describe('The section it goes in.'),
   slug,
   text: text.describe('The item, in a sentence or two and under 60 words.'),
   because: text.nullable().describe('Why: required on a decision, and on any other item only when the person said why. Null otherwise.'),
+  heldBy: z
+    .array(holder)
+    .nullable()
+    .describe('What holds it, only on a constraint or a scenario whose answer named its test and file, or said a person checks it. Null otherwise.'),
 });
 
 /** The schema for a draft whose open slots are `open`: each one asked about at most once, its lean from a question asked about it. */
@@ -86,6 +124,12 @@ const draftFor = (open: Drafting['open']) =>
       for (const [index, each] of drafted.items.entries()) {
         if (each.section === 'decisions' && each.because === null) {
           context.addIssue({ code: 'custom', path: ['items', index, 'because'], message: `the decision "${each.slug}" doesn't say why` });
+        }
+        if (each.heldBy !== null && !HELD.includes(each.section)) {
+          context.addIssue({ code: 'custom', path: ['items', index, 'heldBy'], message: `the ${each.section} item "${each.slug}" says what holds it, and only a constraint or a scenario can` });
+        }
+        if (each.heldBy?.length === 0) {
+          context.addIssue({ code: 'custom', path: ['items', index, 'heldBy'], message: `the item "${each.slug}" is held by nothing, which is null` });
         }
       }
       const slots = drafted.open.map((each) => each.slot);

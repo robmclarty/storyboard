@@ -14,7 +14,8 @@ import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
 // chunk at a time, corrected, redrafted, and accepted into the project's `keyframes.md`, which the
 // real `keyframes check --strict` passes (D4 (clean-to-accept), D19 (corrections-as-entries)). Then
 // a draft whose errors survive the one redraft it gets, which the playback shows and the accept
-// refuses, writing nothing. The models are the fake edge; the check is keyframes' own.
+// refuses, writing nothing, and a draft pointing at a test not yet written, which is accepted with
+// its pointer planned (D10 (pointers-new)). The models are the fake edge; the check is keyframes' own.
 
 const AT = '2026-10-29T12:00:00.000Z';
 
@@ -57,6 +58,23 @@ const session = () => {
     },
     close: () => rm(project, { recursive: true, force: true }),
   };
+};
+
+type Session = ReturnType<typeof session>;
+
+/** Runs intake in `s` and says done, so the next call drafts with `models`, and gives what that shows. */
+const draftWith = async (s: Session, models: FakeModels): Promise<Read<Shown>> => {
+  await s.call(models);
+  return s.call(models, { answers: INTAKE, done: true });
+};
+
+/** Passes every chunk from `first` on, and gives what the call after the last one shows. */
+const passAll = async (s: Session, models: FakeModels, first: Extract<Shown, { kind: 'chunk' }>): Promise<Shown> => {
+  let shown: Shown = first;
+  while (shown.kind === 'chunk') {
+    shown = valueOf(await s.call(models, { answers: { [shown.id]: '' } }));
+  }
+  return shown;
 };
 
 /** Answers every question shown with a plain answer naming its slots. */
@@ -167,24 +185,9 @@ describe('a draft whose errors outlast its redraft', () => {
   beforeEach(() => s.open());
   afterEach(() => s.close());
 
-  /** Runs intake and says done, so the next call drafts with `models`, and gives what that shows. */
-  const draftWith = async (models: FakeModels): Promise<Read<Shown>> => {
-    await s.call(models);
-    return s.call(models, { answers: INTAKE, done: true });
-  };
-
-  /** Passes every chunk from `first` on, and gives what the call after the last one shows. */
-  const passAll = async (models: FakeModels, first: Extract<Shown, { kind: 'chunk' }>): Promise<Shown> => {
-    let shown: Shown = first;
-    while (shown.kind === 'chunk') {
-      shown = valueOf(await s.call(models, { answers: { [shown.id]: '' } }));
-    }
-    return shown;
-  };
-
   test('goes back to the model once with the failing draft and its findings', async () => {
     const models = fakeModels({ draft: [LONG, LONG] });
-    shownAs('chunk', await draftWith(models));
+    shownAs('chunk', await draftWith(s, models));
     expect(models.calls.draft).toHaveLength(2);
     expect(models.calls.draft[0]?.findings).toEqual([]);
     expect(models.calls.draft[1]?.previous).toContain('**P1 (long)**');
@@ -193,14 +196,14 @@ describe('a draft whose errors outlast its redraft', () => {
 
   test('a redraft that comes back clean is played back with nothing found', async () => {
     const models = fakeModels({ draft: [LONG] });
-    shownAs('chunk', await draftWith(models));
+    shownAs('chunk', await draftWith(s, models));
     const chunks = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? entry.chunks : []));
     expect(chunks.some((chunk) => chunk.startsWith('## What keyframes check found'))).toBe(false);
   });
 
   test('plays what the check found as a chunk of its own, before what the interview didn\'t reach, and refuses the accept, writing nothing', async () => {
     const models = fakeModels({ draft: [LONG, LONG] });
-    const first = shownAs('chunk', await draftWith(models));
+    const first = shownAs('chunk', await draftWith(s, models));
     const chunks = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? entry.chunks : []));
     expect(chunks.slice(-2).map((chunk) => chunk.split('\n')[0])).toEqual(['## What keyframes check found', "## What the interview didn't reach"]);
     const found = chunks.at(-2) ?? '';
@@ -208,7 +211,7 @@ describe('a draft whose errors outlast its redraft', () => {
     expect(found).toMatch(/- Line \d+, error \(broken-citation\): /);
     expect(found).toMatch(/- Line \d+, warning \(over-budget\): P1's text has 63 words/);
     expect(found.endsWith("What's wrong or missing?")).toBe(true);
-    expect((await passAll(models, first)).kind).toBe('accept');
+    expect((await passAll(s, models, first)).kind).toBe('accept');
     const refused = shownAs('refused', await s.call(models, { accept: true }));
     expect(refused.problem).toMatch(/^the draft can't be accepted: keyframes check found 1 error and 1 warning in it\n- Line \d+, /);
     expect(refused.problem).toContain('(broken-citation)');
@@ -219,8 +222,8 @@ describe('a draft whose errors outlast its redraft', () => {
 
   test("refuses an accept over a keyframes.md that's already there", async () => {
     const models = fakeModels();
-    const first = shownAs('chunk', await draftWith(models));
-    expect((await passAll(models, first)).kind).toBe('accept');
+    const first = shownAs('chunk', await draftWith(s, models));
+    expect((await passAll(s, models, first)).kind).toBe('accept');
     await writeFile(join(s.dir(), 'keyframes.md'), '# mine\n');
     const refused = shownAs('refused', await s.call(models, { accept: true }));
     expect(refused.problem).toContain("there's already a keyframes.md");
@@ -229,7 +232,7 @@ describe('a draft whose errors outlast its redraft', () => {
 
   test('refuses an accept before the playback is over, and a reply under the wrong chunk', async () => {
     const models = fakeModels();
-    const first = shownAs('chunk', await draftWith(models));
+    const first = shownAs('chunk', await draftWith(s, models));
     expect(await s.call(models, { accept: true })).toEqual({
       ok: false,
       problem: "there's no draft to accept yet: the playback has to end with nothing corrected, and the session is at play",
@@ -239,5 +242,37 @@ describe('a draft whose errors outlast its redraft', () => {
       problem: `a reply to the playback goes under the id of the chunk being played, ${first.id}, and nothing else: this was chunk-9`,
     });
     expect(shownAs('chunk', await s.call(models))).toEqual(first);
+  });
+});
+
+describe('a draft that points at what isn\'t built yet', () => {
+  const s = session();
+
+  beforeEach(() => s.open());
+  afterEach(() => s.close());
+
+  test('is accepted with its pointer planned, and keyframes check --strict passes it in the project', async () => {
+    const drafted: Drafted = {
+      intent: 'A notes app for one person, kept on their laptop.',
+      items: [
+        {
+          section: 'constraints',
+          slug: 'one-writer',
+          text: 'Only the sync worker writes to the database.',
+          because: null,
+          heldBy: [{ kind: 'file', path: 'test/writes.test.ts', text: 'only the sync worker writes' }],
+        },
+        { section: 'scenarios', slug: 'find-fast', text: 'Someone types a word, and the note shows in two seconds.', because: null, heldBy: [{ kind: 'review' }] },
+      ],
+      open: [],
+    };
+    const models = fakeModels({ draft: [drafted] });
+    const first = shownAs('chunk', await draftWith(s, models));
+    expect((await passAll(s, models, first)).kind).toBe('accept');
+    const accepted = shownAs('accepted', await s.call(models, { accept: true }));
+    const plan = await readFile(accepted.path, 'utf8');
+    expect(plan).toContain('  - held-by: file:test/writes.test.ts#"only the sync worker writes" (new)\n');
+    expect(plan).toContain('## Scenarios\n\n- **S1 (find-fast)**: Someone types a word, and the note shows in two seconds.\n  - held-by: review\n');
+    expect(await check(s.dir())).toEqual({ kind: 'checked', exit: 0, errors: 0, warnings: 0, notes: 0, findings: [] });
   });
 });
