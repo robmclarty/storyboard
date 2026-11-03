@@ -94,12 +94,12 @@ describe('an interview from intake through the frame\'s follow-up and two intent
     ]);
   });
 
-  test("the round after intake is the frame's, about the one slot intake never asked about, phrased from the bank (D1 (frame-first))", () => {
+  test("the round after intake is the frame's, about the three slots intake never asked about, phrased from the bank (D1 (frame-first))", () => {
     const round = questionsOf(shown[1]);
     expect(round.lens).toBe('frame');
-    expect(round.questions.map((question) => question.id)).toEqual(['prior-art-2']);
+    expect(round.questions.map((question) => question.id)).toEqual(['makes-2', 'scope-2', 'prior-art-2']);
     expect(round.questions.every((question) => question.recommended !== null)).toBe(true);
-    expect(models.calls.phrase[0]?.round).toEqual(['prior-art']);
+    expect(models.calls.phrase[0]?.round).toEqual(['makes', 'scope', 'prior-art']);
   });
 
   test("once the frame is Clear, the first intent round asks four questions, highest impact first, phrased from the bank", () => {
@@ -144,9 +144,11 @@ describe('an interview from intake through the frame\'s follow-up and two intent
     expect(brief.slots.filter((state) => state.status === 'clear').map((state) => state.slot.id)).toEqual([
       'problem',
       'audience',
+      'makes',
       'appetite',
       'no-gos',
       'done',
+      'scope',
       'prior-art',
       'principles',
       'constraints',

@@ -9,8 +9,11 @@ open stays open: it becomes a Question with its lean, never a sentence that gues
 - It says what the work is and who it's for in its first two sentences, in the person's own
   words where they had good ones.
 - It names the problem as it stands today before it says what the work does about it.
+- It says what someone makes with it, the file they write, the page they read or the thing they
+  hand over, when the person said there is one, since that's often what the work is to them.
 - It says what good looks like as something someone could see happen.
-- It says what the work isn't: the nearest thing someone might mistake it for.
+- It says what the work isn't, the nearest thing someone might mistake it for, when the person
+  said; it never invents a neighbour to rule out.
 - It gives the appetite, when the person gave one, as a fact about the work, such as "a few
   weekends of work", not as a deadline.
 - It's short: three short paragraphs at most, so the whole plan stays inside keyframes' 2000

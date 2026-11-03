@@ -36,15 +36,28 @@ describe('the real lenses/ folder', () => {
     expect(lenses.map((each) => each.name)).toEqual(['frame', 'intent']);
   });
 
-  test("frame's slots draft the Intent, and its no-gos draft Constraints", () => {
-    expect(lens('frame').slots.map((slot) => [slot.id, slot.lands])).toEqual([
-      ['problem', 'intent'],
-      ['audience', 'intent'],
-      ['appetite', 'intent'],
-      ['no-gos', 'constraints'],
-      ['done', 'intent'],
-      ['prior-art', 'intent'],
+  test("frame's slots draft the Intent, and its no-gos draft Constraints; what someone makes, what it isn't and prior art carry impact 2 (D4 (makes-and-scope))", () => {
+    expect(lens('frame').slots.map((slot) => [slot.id, slot.impact, slot.lands])).toEqual([
+      ['problem', 3, 'intent'],
+      ['audience', 3, 'intent'],
+      ['makes', 2, 'intent'],
+      ['appetite', 2, 'intent'],
+      ['no-gos', 3, 'constraints'],
+      ['done', 3, 'intent'],
+      ['scope', 2, 'intent'],
+      ['prior-art', 2, 'intent'],
     ]);
+  });
+
+  test("what someone makes and what it isn't each have a broad question and then a narrower one, every one recommending an answer", () => {
+    for (const id of ['makes', 'scope']) {
+      const about = lens('frame').questions.filter((question) => question.slots.includes(id));
+      expect(about.map((question) => question.kind), id).toEqual(['open', 'menu']);
+      expect(about.every((question) => question.recommended !== null), id).toBe(true);
+    }
+    expect(lens('frame').questions.find((question) => question.id === 'makes-what')?.text).toBe(
+      'Apart from what the tool does, what does someone write, read or hand over when they use it?',
+    );
   });
 
   test("intent's slots draft one each of keyframes' P, C, D, T, Q and I sections", () => {

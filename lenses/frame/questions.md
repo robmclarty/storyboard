@@ -56,6 +56,22 @@ each question takes.
   - option: A reviewer, a client or a boss
   - recommended: Whoever maintains it later
 
+## What someone makes
+
+- **makes-what**: Apart from what the tool does, what does someone write, read or hand over when
+  they use it?
+  - kind: open
+  - slots: makes
+  - recommended: Nothing of their own: they run it, and the work is in what it does.
+- **makes-kind**: Which is closest to the thing they end up with?
+  - kind: menu
+  - slots: makes
+  - option: A file they write and keep editing
+  - option: Something they read, such as a page or a report
+  - option: Something they hand to someone else, or to another tool
+  - option: Nothing: the work is in what the tool does
+  - recommended: A file they write and keep editing
+
 ## Appetite
 
 - **appetite-size**: How much time is it worth before you'd stop and rethink it?
@@ -109,6 +125,21 @@ each question takes.
   - option: Solid enough to hand to someone else
   - option: Ready to publish
   - recommended: Rough, but it does the one job from start to end
+
+## What it isn't
+
+- **scope-not**: What's the nearest thing someone might mistake it for, and how is it not that?
+  - kind: open
+  - slots: scope
+  - recommended: Nothing close enough to be mistaken for it.
+- **scope-near**: It isn't any of these, but which is it most likely to be taken for?
+  - kind: menu
+  - slots: scope
+  - option: A tool that does the whole job itself
+  - option: A guide that says what to do
+  - option: A record of what was done
+  - option: A check that says whether it's right
+  - recommended: A tool that does the whole job itself
 
 ## Prior art
 

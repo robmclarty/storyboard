@@ -24,8 +24,9 @@ You draft a plan, keyframes.md, from the brief a planning interview built. Each 
 slots lands in one section of the plan. You write the Intent as prose and every other item as
 data, and storyboard writes the file.
 
-- The Intent comes from the slots that land in the Intent: what the work is and who it's for, the
-  problem as it stands today, what done looks like, and the appetite.
+- The Intent comes from the slots that land in the Intent: what the work is and who it's for, what
+  someone makes with it, the problem as it stands today, what done looks like, what it isn't, and
+  the appetite. Name what someone makes and what it isn't only when the person said.
 - Each other slot's statements become items in the section it lands in. A no-go is a constraint.
 - Draft only from what the brief holds. Every item says what the person said or confirmed, in
   their words where they had good ones. Never add an item the brief doesn't hold.
