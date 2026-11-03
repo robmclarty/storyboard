@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The fixes the first interview asks for
 
-**Current step:** 9 — docs(research): record the second keyframes redraft against the original
+**Current step:** none (at the boundary)
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -31,7 +31,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
 - ☑ 7. feat(cli): hand over keyframes' agent snippet on accept
 - ☑ 8. chore(test): drop the stale key from the two test envs
-- ☐ 9. docs(research): record the second keyframes redraft against the original
+- ☑ 9. docs(research): record the second keyframes redraft against the original
 
 ## Park list
 
@@ -39,7 +39,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 > go straight back to the step. Acting the instant an idea arrives is the disease.
 > Capture is one line (`/plumbbob:park` composes it). Harvest happens only at the boundary.
 
-- [ ] plumbbob's stop record copies a stop's (#d14) link into the build log unaimed, which fails markdownlint MD051; step 9 re-aimed the one line at intent.md#d14 by hand
+- [x] plumbbob's stop record copies a stop's (#d14) link into the build log unaimed, which fails markdownlint MD051; step 9 re-aimed the one line at intent.md#d14 by hand
 
 ## Harvest  *(run `/plumbbob:harvest` at each step boundary, after green)*
 
@@ -57,7 +57,8 @@ from sprawling across branches.
 
 Harvest results this boundary:
 
-- (none yet)
+- 2026-11-03, at the step 9 boundary: 1 parked idea, classified.
+- **tangent**: park 1 · plumbbob's stop record copies a stop's (#d14) link into the build log unaimed, which fails markdownlint MD051; step 9 re-aimed the one line at intent.md#d14 by hand → the bug is in plumbbob's stop record, not in storyboard's plan, and the one broken line is already fixed
 
 ## Log
 
@@ -267,3 +268,55 @@ folder, so it rides the branch into the PR.)*
   **5.** The draft prompt's new lines are first drafts, as range 2's note expected
 
   The lean named from an asked question, the Scenarios lifted from "someone does X, and Y holds", and the pointer built from a named test and file are tested for their wiring and schema, never their wording. The snippet is imported from keyframes' `dist/`, which the package reaches but doesn't promise; step 9's record is where D16 asks to note that keyframes should export it from its index.
+
+- 2026-11-03 — step 9 checkpointed · 5b5b980c2 — docs(research): record the second keyframes redraft against the original (20m)
+
+  **Summary**: `docs/research/keyframes-second-redraft.md` records the second live run against keyframes' hand-written plan, and the fixes meet three of the four things the first run missed. Prior art and ideas were asked, the frame's six follow-ups came before the intent lens, and every lean answers its question. The testable constraint was missed because its question was never asked: the phrase step adapted the `constraints-limits` menu over the new open `constraints-never`, and the owner took its "none beyond the no-gos". The draft has 9 of the 37 hand-written items, 2 of them strictly. On the first record's 32 that's 5, down from 10. The record draws no verdict from that, per D20 (four-things-measure). The README now names two live runs, and the sketch marks the "Next" item done.
+
+  1. Three of the four things are met, and the missed one was never asked
+  2. The calls that depend on how they're read: D9, P6, the drift sentence and the three Scenarios
+  3. Every answer after intake was the recommendation, and intake was the first run's word for word
+  4. The shares are counted two ways, because the hand-written plan grew
+  5. The build log's range 2 stop line needed its link fixed, outside the seam
+
+  **Readout**:
+
+  ```text
+  check        green: 10 of 10 checks
+  done-when    met
+  decisions    honored:
+               - D14 (second-redraft)
+               - D16 (snippet-import)
+               - D20 (four-things-measure)
+  constraints  7 of 7 honored
+  seam         held: 3 of 3 declared, no strays
+  diff         +299 -6 across 3 files
+               - README.md +5 -3
+               - docs/research/keyframes-second-redraft.md +288 -0
+               - docs/specs/initial_sketch.md +6 -3
+  spent        20 min · 2 turns · 4s gate · green first run
+  ```
+
+  **Verdict**: ● Plumb
+
+  **Recommendation**: Approve the matched, partly, missed and added calls and the three-of-four verdict, and say at the pause if D9 should read missed rather than partly. D9 is the only call that changes a count. The verdict stands on the round order and the leans in the log, whichever way D9 is read.
+
+  **1.** Three of the four things are met, and the missed one was never asked
+
+  Round 2 asked makes, scope, prior-art and appetite, and round 3 asked problem and audience: that's the frame's cap of six, and the intent lens's first round came at round 4. Ideas was asked in round 5 with `ideas-later`. Only one Question carries a lean, Q1, and it answers Q1. The first draft put wrong leans on three Questions, and two of those come back here without one: Q2 (what-gives-first), which last time leaned "A few weekends", and Q6 (never-feel-like), which leaned "Quiet". The constraint failed earlier than the emitter or the draft prompt: no question asked for a test. So steps 4 and 6's pointer path is tested offline but still hasn't run live. The record's first suggestion follows from that. Let the wiring pick each slot's bank question, broad first, instead of letting the phrase model choose. It chose the menu over the open question for every slot that had both, so `makes-what`, `scope-not` and `constraints-never` never reached the person.
+
+  **2.** The calls that depend on how they're read: D9, P6, the drift sentence and the three Scenarios
+
+  D9 (log-apart) is marked partly. Q1 asks D9's own fork, where recorded changes live, but its lean keeps them in the page, the other side from D9. Missed would be just as defensible. It would take the shares to 8 of 37 and 4 of 32 and change none of the four things. P6 (constrain-not-block) is marked matched by P3 (flag-over-block), and the Intent's drift sentence is marked matched too. Both are confounded. keyframes took each of them from the first draft, and in the second run each came back as a recommended answer the owner took. The three Scenarios are each marked partly. S2 is the weakest: "a changed decision is recorded" against "a second person supersedes a decision and the check passes".
+
+  **3.** Every answer after intake was the recommendation, and intake was the first run's word for word
+
+  All three intake answers match the first run's, character for character. That makes intake a controlled input, so the two runs differ only in what was asked after it. All twelve answers after intake match the question's recommended answer word for word, including the three open questions. The first run's figure was four of seven. Two things the log can't tell, and only you know them. First, whether the three open answers were typed out or given as a short confirming word that the front end filled in with the recommendation. The skill says to send a bare "yes" exactly as it was said. Second, the setup line: the log records no models, so the record gives D14 (second-redraft)'s setup, `opus` on `claude-cli` with the mini's local model for intake, as the plan set it.
+
+  **4.** The shares are counted two ways, because the hand-written plan grew
+
+  keyframes' plan at `3fd1ae3` has 37 items. That's the first record's 32, plus P6 and I8, which were added after the first run, plus S1 to S3, which the first record left out because its draft couldn't have Scenarios. The record gives 9 of 37, and 5 of 32 like for like against the first's 10 of 32. The keep share is 14 of 14, the items the playback passed. The record gives it beside the first's 26 of 26 without saying whether you keep these as a consideration the way the first draft's were kept. Say so at the pause if they go further than that.
+
+  **5.** The build log's range 2 stop line needed its link fixed, outside the seam
+
+  `plumbbob check` failed on markdownlint MD051 in the build log, not in the record. The range 2 stop line that plumbbob recorded copies `[D14 (second-redraft)](#d14)` from `intent.md`, and that anchor doesn't exist in the build log. I pointed that one line at `intent.md#d14`, and the full check went green. The plumbbob bug is parked as P1, because the next stop record would write the same unaimed link again.
