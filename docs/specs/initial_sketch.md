@@ -336,11 +336,14 @@ of the pilot repos.
 2. *Done, 2026-11-02.* Intake, the intent lens and the keyframes emitter, checked by
    `keyframes check`. Tested by redrafting keyframes' own plan from memory and comparing the two
    ([`research/keyframes-redraft.md`](../research/keyframes-redraft.md)).
-   - *Next, before any new lens:* the fixes that comparison asks for, the nine in the record and
-     the seven after them: the caps and the scheduler's order, a question for testable
+   - *Done, 2026-11-02, before any new lens:* the fixes that comparison asks for, the nine in the
+     record and the seven after them: the caps and the scheduler's order, a question for testable
      constraints and one for concrete decision forks, what the person makes and what it isn't,
      one question for ideas, a lean only where it answers its question, and the agent snippet on
-     accept.
+     accept. Tested by a second redraft
+     ([`research/keyframes-second-redraft.md`](../research/keyframes-second-redraft.md)), which
+     reached three of the four things the first missed; the testable constraint wasn't asked,
+     since the phrase step chose a menu over the open question.
 3. Existing projects: read a repo and its docs, propose each item's placement (core, part, log or
    omitted), and on acceptance write the root plan, the part plans and any log, each passing
    `check --strict` in the repo. Score it on plumbbob against Rob's hand-written root plan, which

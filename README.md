@@ -22,9 +22,11 @@ reads the prose, and a person writes the why.
 The first interview runs end to end, from the command line, for a new project: intake's three
 open questions, the frame and intent lenses, a drafted `keyframes.md` played back a chunk at a
 time, and an accept that writes it only when `keyframes check --strict` passes. Existing
-projects, the behavior, design and architecture lenses, and `spec.md` come later. One live
-interview has run, redrafting keyframes' own plan from its owner's memory
-([the record](docs/research/keyframes-redraft.md)), and the system prompts are still first drafts.
+projects, the behavior, design and architecture lenses, and `spec.md` come later. Two live
+interviews have run, each redrafting keyframes' own plan from its owner's memory: the first
+([its record](docs/research/keyframes-redraft.md)), and a second after the fixes it asked for
+([its record](docs/research/keyframes-second-redraft.md)). The system prompts are still first
+drafts.
 
 - [The sketch](docs/specs/initial_sketch.md) is the idea, the reasoning behind it, and the build
   order.

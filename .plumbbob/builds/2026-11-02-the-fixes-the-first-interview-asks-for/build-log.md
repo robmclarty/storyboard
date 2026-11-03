@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The fixes the first interview asks for
 
-**Current step:** 8 — chore(test): drop the stale key from the two test envs
+**Current step:** 9 — docs(research): record the second keyframes redraft against the original
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -30,7 +30,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 5. feat(draft): give a Question the lean of the question it answers
 - ☑ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
 - ☑ 7. feat(cli): hand over keyframes' agent snippet on accept
-- ☐ 8. chore(test): drop the stale key from the two test envs
+- ☑ 8. chore(test): drop the stale key from the two test envs
 - ☐ 9. docs(research): record the second keyframes redraft against the original
 
 ## Park list
@@ -38,6 +38,8 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 > Mid-step, every new problem / idea / "ooh what if" lands HERE, untouched, and you
 > go straight back to the step. Acting the instant an idea arrives is the disease.
 > Capture is one line (`/plumbbob:park` composes it). Harvest happens only at the boundary.
+
+- [ ] plumbbob's stop record copies a stop's (#d14) link into the build log unaimed, which fails markdownlint MD051; step 9 re-aimed the one line at intent.md#d14 by hand
 
 ## Harvest  *(run `/plumbbob:harvest` at each step boundary, after green)*
 
@@ -189,3 +191,79 @@ folder, so it rides the branch into the PR.)*
 - 2026-11-03 — step 5 checkpointed · 8799b8844 — feat(draft): give a Question the lean of the question it answers (1 drift, 3m)
 - 2026-11-03 — step 6 checkpointed · 2cbfc8761 — feat(draft): lift Scenarios from done, and land a named test as a (new) pointer (2m)
 - 2026-11-03 — step 7 checkpointed · 4a03b931b — feat(cli): hand over keyframes' agent snippet on accept (2m)
+- 2026-11-03 — step 8 checkpointed · dd88ae1d4 — chore(test): drop the stale key from the two test envs (<1m)
+- 2026-11-03 — range 2 of 3's stop recorded — the second live redraft, which only you can run: log in to Claude, wake the mini, export the three settings, make the fresh scratch folder and answer as keyframes' owner from memory ([D14 (second-redraft)](intent.md#d14))
+
+  **Summary**: The draft half of the interview now writes what the first live run had nowhere to put. The emitter writes all nine sections in keyframes' order, a `held-by:` line of pointers on a Constraint or a Scenario and a `paths:` line on a Map part, and the real `keyframes check --strict` passes a plan holding `(new)` pointers with its constraints counted planned. A Question's lean is now the recommendation of the asked question the model names, word for word, or none; the model is offered only the open slots a question asked about, and the rest are named in a last chunk, "What the interview didn't reach". The draft prompt lifts Scenarios from the done slot and lands a named test and file as a pointer the wiring marks `(new)`, while a test named without a file stays in the text. Accept prints keyframes' agent snippet after the plan's path, and `--json` carries it as `snippet`. The two test envs dropped the stale key.
+
+  1. Steps 4 and 5 reached past their seams, each for a reason the step made
+  2. `review` takes no `(new)`, though step 4's done-when listed every pointer form with or without it
+  3. The model must now name a question by its id, and a wrong id fails the draft
+  4. An early "done" now shows what the interview skipped
+  5. The draft prompt's new lines are first drafts, as range 2's note expected
+
+  **Readout**:
+
+  ```text
+  steps        5 of 5 landed
+               - 4 fb263ec · 5 8799b88 · 6 2cbfc87 · 7 4a03b93 · 8 dd88ae1
+  check        green: 10 of 10 checks, 5 landings
+  done-when    met
+  decisions    honored:
+               - D8 (lean-from-question)
+               - D9 (unasked-stays-open)
+               - D10 (pointers-new)
+               - D11 (scenarios-lifted)
+               - D12 (snippet-on-accept)
+               - D13 (stale-key)
+               - D16 (snippet-import)
+               - D19 (name-without-file)
+  constraints  7 of 7 honored
+  seam         strayed: 5 paths outside 2 steps' seams
+               - step 4: src/emit/wrap.ts
+               - step 5: src/__tests__/scheduler.test.ts and 3 others
+  diff         +923 -165 across 22 files
+               - README.md +3 -1
+               - docs/architecture.md +8 -8
+               - skills/storyboard/SKILL.md +9 -5
+               - src/__tests__/draft.test.ts +141 -18
+               - src/__tests__/keyframes.test.ts +9 -1
+               - src/__tests__/scheduler.test.ts +10 -14
+               - src/__tests__/turn.test.ts +1 -1
+               - and 15 more
+  spent        16 min · green first run at every landing · 2 drift warnings
+  ```
+
+  **Verdict**: ◐ A hair off (seam strayed)
+
+  **Recommendation**: Run the second live redraft now, as D14 (second-redraft) sets it, then type `/plumbbob:run` for range 3. The linked `storyboard` runs `dist/`, so rebuild it first, then make the fresh folder and set the three settings:
+
+  ```sh
+  pnpm build
+  mkdir -p ~/Projects/storyboard/scratch/keyframes-second
+  export STORYBOARD_LOCAL_MODEL=qwen3.8:27b-32k
+  export OLLAMA_HOST=mini.local
+  export STORYBOARD_FRONTIER_MODEL=opus
+  ```
+
+  In that folder, with `claude` logged in and the mini awake, start Claude Code with this repo's plugin and type `/storyboard:storyboard`, answering as keyframes' owner from memory and never in the first run's folder. Watch for a draft turn that fails on a misnamed `from`, and for the frame over-asking, which D15 (clear-threshold) lets the flow ease to Partial.
+
+  **1.** Steps 4 and 5 reached past their seams, each for a reason the step made
+
+  Step 4 exported `WIDTH` from `src/emit/wrap.ts`, one word, so the emitter's list wrapping uses the same 100 columns as the rest of the file. Step 5 replaced the scheduler's open-slot `recommended` (the "latest default" D8 supersedes) with the questions asked about each slot, which broke the two tests that pinned the old field: `src/__tests__/scheduler.test.ts` and `src/__tests__/turn.test.ts` now pin the asked questions instead. The same step's new last chunk moved the check's chunk off the end, so `test/integration/drafting.test.ts` now finds it by heading and pins the order, and the emitter's comment on `lean` now says where a lean comes from. Steps 6, 7 and 8 stayed inside their seams.
+
+  **2.** `review` takes no `(new)`, though step 4's done-when listed every pointer form with or without it
+
+  keyframes' parser reads `review (new)` as a bad pointer ("can't be planned, since review always resolves"), so under C11 (grammar-is-keyframes) only a file pointer carries the marker, and the type has no `planned` on `review`. The emitter also refuses more than the done-when named, each a path keyframes would read as something else: a backslash, a comma, a line break, a `#` or a trailing `/` in a pointer's path, and quoted text that's blank or breaks across lines. A list wraps only between its entries, since keyframes reads each line's pointers apart, and the integration test proves a wrapped list of quoted names with quotes, commas and a backslash reads back as written.
+
+  **3.** The model must now name a question by its id, and a wrong id fails the draft
+
+  The schema refuses a `from` that wasn't asked about its slot. The model call gets one schema repair, so a model that keeps naming a question about another slot turns into a turn that can't go on, rather than a wrong lean. The offline tests can't say how often that happens; the live run will.
+
+  **4.** An early "done" now shows what the interview skipped
+
+  When the person says done right after intake, the new chunk lists every slot no question reached: the drafting integration test shows nine of them, from what someone makes to ideas. That's D9 working, and in the live run it's where the owner can add what the interview never asked, or pass.
+
+  **5.** The draft prompt's new lines are first drafts, as range 2's note expected
+
+  The lean named from an asked question, the Scenarios lifted from "someone does X, and Y holds", and the pointer built from a named test and file are tested for their wiring and schema, never their wording. The snippet is imported from keyframes' `dist/`, which the package reaches but doesn't promise; step 9's record is where D16 asks to note that keyframes should export it from its index.
