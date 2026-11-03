@@ -64,6 +64,21 @@ describe('the real lenses/ folder', () => {
     expect(lens('intent').slots.map((slot) => slot.lands)).toEqual(['principles', 'constraints', 'decisions', 'taste', 'questions', 'ideas']);
   });
 
+  test("intent's bank asks for testable constraints with their test and its file, names a fork with both sides and asks what the side beat, and keeps one open question for ideas (D5 (testable-constraints), D6 (concrete-forks))", () => {
+    const bank = lens('intent').questions;
+    const byId = (id: string) => bank.find((question) => question.id === id);
+    expect(byId('constraints-never')).toMatchObject({ kind: 'open', slots: ['constraints'], options: [] });
+    expect(byId('constraints-never')?.text).toContain('never write, reach or depend on');
+    expect(byId('constraints-never')?.text).toContain('where would that test live');
+    expect(byId('decisions-fork')).toMatchObject({ kind: 'menu', slots: ['decisions'] });
+    expect(byId('decisions-fork')?.options).toHaveLength(3);
+    expect(byId('decisions-beat')).toMatchObject({ kind: 'open', slots: ['decisions'] });
+    expect(byId('decisions-beat')?.text).toContain('what did it beat');
+    expect(bank.filter((question) => question.slots.includes('ideas')).map((question) => [question.id, question.kind])).toEqual([['ideas-later', 'open']]);
+    expect(bank.filter((question) => question.slots.includes('constraints')).map((question) => question.id)).toEqual(['constraints-never', 'constraints-runs', 'constraints-limits']);
+    expect(byId('decisions-made')).toBeUndefined();
+  });
+
   test('every slot lands in a section the emitter writes', () => {
     const slots = lenses.flatMap((each) => each.slots);
     const draft: Draft = {

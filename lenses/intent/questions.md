@@ -28,6 +28,13 @@ each question takes.
 
 ## Constraints
 
+- **constraints-never**: What must it never write, reach or depend on? For each, which test would
+  hold the line, and where would that test live?
+  - kind: open
+  - slots: constraints
+  - recommended: It writes nothing outside its own folder, reaches nothing over the network and
+    adds no dependency; one test that runs it with the disk and the network faked would hold all
+    three, beside its other tests.
 - **constraints-runs**: Where must it run?
   - kind: menu
   - slots: constraints
@@ -47,18 +54,23 @@ each question takes.
 
 ## Decisions
 
-- **decisions-made**: What have you already decided, and what did you pick it over?
-  - kind: open
-  - slots: decisions
-  - recommended: Nothing is settled yet, so the draft should leave the big calls open.
-- **decisions-why**: For the biggest call so far, what decided it?
+The phrase step rewrites the fork below for the person's work, from what the brief holds about
+it: its parts, its people, what it makes, what it must never do. The options here show the shape,
+a fork with both sides offered and a way to leave it open, not the fork itself.
+
+- **decisions-fork**: The work faces a fork: does everything live in one place, or does each part
+  get its own? Which side does it take?
   - kind: menu
   - slots: decisions
-  - option: It's what you already know
-  - option: It's the simplest thing that works
-  - option: Something else was tried and failed
-  - option: Something it depends on needs it that way
-  - recommended: It's the simplest thing that works
+  - option: One place for everything
+  - option: One for each part
+  - option: Leave it open: the draft keeps it a Question with a lean
+  - recommended: Leave it open: the draft keeps it a Question with a lean
+- **decisions-beat**: For the side you took, what did it beat, and why did it win?
+  - kind: open
+  - slots: decisions
+  - recommended: It's the simplest thing that works, and the other side would have cost more than
+    it gave.
 
 ## Taste
 
@@ -93,7 +105,8 @@ each question takes.
 
 ## Ideas
 
-- **ideas-later**: Is there anything you'd like it to do someday, but not in this version?
+- **ideas-later**: What might it do someday, beyond this version? Anything that comes to mind,
+  settled or not, and as many as you like.
   - kind: open
   - slots: ideas
   - recommended: Nothing for now.

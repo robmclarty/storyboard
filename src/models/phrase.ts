@@ -9,7 +9,8 @@ import { viewOf, type SlotView } from './inputs.js';
 // four questions about them, starting from each slot's bank questions and adapting them to what
 // the person has said (D1 (interpreted-answers)). Every question after intake's recommends an
 // answer, and a menu offers two to four options (C8 (broad-then-narrow)); the front end adds
-// "something else" itself.
+// "something else" itself. A question about decisions names a concrete fork the work faces, drawn
+// from the brief, and offers its sides (D6 (concrete-forks)).
 
 const SYSTEM = `storyboard/phrase
 
@@ -30,6 +31,11 @@ question when a single question asks both naturally.
   When the question is about the person's world, recommend the likeliest answer, for them to
   confirm. When it asks them to make a call, recommend the safest default: the one that commits
   the plan to the least.
+- A question about decisions names a concrete fork the work faces, drawn from what the brief holds
+  about it: its parts, its people, what it makes, what it must never do. Offer the fork's sides as
+  the options, each a whole answer, with one option to leave it open, and recommend the side the
+  brief leans to, or leaving it open when it leans nowhere. Never ask what has been decided: name
+  the fork.
 - A question asks one thing, in one sentence, with nothing before it.
 
 Reply with only the JSON object.`;

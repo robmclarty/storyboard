@@ -15,7 +15,7 @@ treats each section differently, so a slot holds only what belongs in its own.
 | Slot | Holds | Impact | Lands in |
 | --- | --- | --- | --- |
 | principles | The values that settle a judgment call when two good things conflict | 3 | Principles |
-| constraints | What must always hold besides the no-gos: where it runs, what it depends on, what it costs and what it may touch | 2 | Constraints |
+| constraints | What must always hold besides the no-gos: what it must never write, reach or depend on, where it runs, what it costs, and how a test would show each | 2 | Constraints |
 | decisions | The calls already made: what was chosen, what else was weighed and why it won | 3 | Decisions |
 | taste | How it should look, read and feel, and what it should never feel like | 2 | Taste |
 | questions | What's still unsettled, and which way the person leans on each | 2 | Questions |
@@ -29,9 +29,11 @@ and a slot the person hasn't touched is Missing.
 - **principles**: At least one value is written as a choice between two good things, such as
   "simple over complete", which the person chose and which would settle a real disagreement. A
   value with no side picked, such as "quality", is Partial.
-- **constraints**: Each one is a rule that must always hold, that someone could check and could
-  break by accident, and that the person has called a hard limit, or the person has said there
-  are none beyond the no-gos. A preference is taste, not a constraint.
+- **constraints**: Each one is a rule that must always hold, that a test or a person could check
+  and someone could break by accident, and that the person has called a hard limit, or the person
+  has said there are none beyond the no-gos. A preference is taste, not a constraint, and a value
+  nobody could check, such as "don't make it worse", is Partial until it's a line a test could
+  hold.
 - **decisions**: Each call made so far says what was chosen, what else was weighed and why it
   won, in the person's words or in words they confirmed, or the person has said nothing is
   settled yet. A choice with no why is Partial.
@@ -45,9 +47,10 @@ and a slot the person hasn't touched is Missing.
 
 ## When it's the biggest gap
 
-Once intake has said what the work is, this lens holds most of what's left to ask. Its slots
-start Missing, and its principles and decisions carry the most weight, since an agent settles its
-judgment calls by the principles and never reverses a decision without a person. So its first
-round usually comes straight after intake and is full: four questions, highest impact first. Its
-fifth goes to whichever slot is still the most uncertain. Ideas carry the least weight, so
-they're asked about only when there's room, and otherwise become an open Question.
+Once intake has said what the work is and the frame's follow-ups have run, this lens holds most of
+what's left to ask. Its slots start Missing, and the scheduler asks about each of them once before
+it asks about any twice, so its first round is full, four questions, the principles and the
+decisions first since they carry the most weight: an agent settles its judgment calls by the
+principles and never reverses a decision without a person. Its second round takes the two slots
+left, ideas among them, so what might come later gets its one open question before the draft. A
+slot still open once the lens has had its six questions becomes an open Question in the plan.

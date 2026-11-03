@@ -8,7 +8,7 @@ offline();
 const SLOTS: readonly SlotView[] = [
     { id: 'problem', holds: 'The problem it solves', clear: 'Who has it, and why today falls short.', status: 'partial', value: ['Notes get lost.'] },
     { id: 'principles', holds: 'Values that settle a call', clear: 'A value with a side picked.', status: 'missing', value: [] },
-    { id: 'decisions', holds: 'Calls already made', clear: 'Each says what, against what, and why.', status: 'missing', value: [] },
+    { id: 'decisions', holds: 'Calls already made', clear: 'Each says what, against what, and why.', status: 'partial', value: ['Maybe one SQLite file.'] },
 ];
 
 const BANK: readonly BankQuestion[] = [
@@ -57,6 +57,14 @@ describe('phrase', () => {
     expect(prompt).not.toContain('"id": "intake-1"');
     expect(prompt).toContain('"Notes get lost."');
     expect(prompt).toContain(JSON.stringify("What is it, and who's it for?"));
+  });
+
+  test('tells the model that a decisions question names a concrete fork from the brief, and carries what the brief holds of the decisions (D6 (concrete-forks))', async () => {
+    const { models, seen } = stubModels('phrase', { questions: [OPEN] });
+    valueOf(await models.phrase(INPUT));
+    expect(seen[0]?.system).toContain('A question about decisions names a concrete fork the work faces');
+    expect(seen[0]?.system).toContain("Offer the fork's sides as\n  the options");
+    expect(seen[0]?.prompt).toContain('"Maybe one SQLite file."');
   });
 
   test.each([

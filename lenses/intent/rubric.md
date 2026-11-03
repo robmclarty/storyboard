@@ -10,17 +10,21 @@ words put it, and only once. Everything here holds only what the person said or 
   complete". Three to five is plenty. Each one is the person's, never a value every project would
   claim.
 - **Constraints**: what must always be true, which an agent stops and asks before crossing. Each
-  is one line someone could check. Only what the person called a hard limit belongs here: a
-  preference is Taste, and a wish is an Idea.
+  is one line a test or a person could check, and when the person named the test that holds it,
+  the line says so. Only what the person called a hard limit belongs here: a preference is Taste,
+  and a wish is an Idea. A no-go nobody could check, such as "it shouldn't make things worse", is
+  not a Constraint yet: it becomes a Question asking how it would be checked.
 - **Decisions**: what was chosen, in one sentence, with a `because:` that says why it beat what
   else was weighed. Only calls the person made or confirmed. A call the brief doesn't settle is a
   Question with a lean, never a Decision.
 - **Taste**: how the work should look, read or feel, in words someone could follow: "Every error
   says what's wrong and how to fix it", not "great UX". What it should never feel like, when the
   person said.
-- **Questions**: a real question that still needs an answer, with the lean at the end of its own
-  text: "How should two edits to the same line merge? Lean: keep both." Every slot still open at
-  the draft is one, whichever section it would have landed in.
+- **Questions**: a real question that still needs an answer, one the person holds, with the lean
+  at the end of its own text: "How should two edits to the same line merge? Lean: keep both." The
+  lean is what the person's answer gave to that question, and a Question whose answer gave none
+  has no lean. Every slot still open at the draft is one, whichever section it would have landed
+  in.
 - **Ideas**: a statement for later, not a promise: "A read-only link to one note." Only what the
   person raised.
 
@@ -45,6 +49,12 @@ person settles enough of them to bring it under.
 - Decisions the model made for the person: a language, a framework or a database nobody named.
 - A `because:` that restates the decision: "SQLite, because SQLite fits."
 - Taste as adjectives: "clean", "modern", "intuitive", "delightful".
+- Constraints nobody could check: "it shouldn't make things worse", "no wasted resources". Ask
+  how it would be checked instead.
 - Questions that are really tasks, such as "Write the tests", or that the brief already answers.
+- A Question that restates a slot's own prompt, such as "What might come later?" or "Is anything
+  else unsettled?": that's the interview's gap, not a question the person holds.
+- A lean the question's answer didn't give: a default carried over from another question answers
+  that question, not this one, and is no lean.
 - Ideas padded out to fill the section.
 - One thing said twice: a no-go is a Constraint once, not also a Principle.
