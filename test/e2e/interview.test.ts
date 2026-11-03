@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { readLog, renderBrief, replay, type Read } from '../../src/brief/index.js';
 import { run, type Io } from '../../src/cli.js';
 import type { Shown } from '../../src/flow.js';
-import { check } from '../../src/keyframes.js';
+import { AGENT_SNIPPET, check } from '../../src/keyframes.js';
 import { LENSES, loadLenses } from '../../src/lens.js';
 import { resume } from '../../src/turn.js';
 import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
@@ -37,8 +37,8 @@ afterEach(async () => {
   await rm(project, { recursive: true, force: true });
 });
 
-/** Runs `storyboard turn --json` in the project with `stdin` piped in, and gives the exit code and what it showed. */
-const turn = async (models: FakeModels, stdin: string, ...flags: string[]): Promise<{ readonly code: number; readonly shown: Shown }> => {
+/** Runs `storyboard turn` in the project with `flags` and `stdin` piped in, and gives the exit code and what it printed. */
+const say = async (models: FakeModels, stdin: string, ...flags: string[]): Promise<{ readonly code: number; readonly stdout: string }> => {
   let stdout = '';
   const io: Io = {
     stdout: (text) => {
@@ -49,7 +49,13 @@ const turn = async (models: FakeModels, stdin: string, ...flags: string[]): Prom
     env: ENV,
     cwd: project,
   };
-  const code = await run(['turn', 'notes', '--json', ...flags], io, { models: () => models, now: () => '2026-10-29T12:00:00.000Z' });
+  const code = await run(['turn', 'notes', ...flags], io, { models: () => models, now: () => '2026-10-29T12:00:00.000Z' });
+  return { code, stdout };
+};
+
+/** Runs `storyboard turn --json` in the project with `stdin` piped in, and gives the exit code and what it showed. */
+const turn = async (models: FakeModels, stdin: string, ...flags: string[]): Promise<{ readonly code: number; readonly shown: Shown }> => {
+  const { code, stdout } = await say(models, stdin, '--json', ...flags);
   return { code, shown: JSON.parse(stdout) as Shown };
 };
 
@@ -98,7 +104,7 @@ describe('a whole interview through storyboard turn', () => {
     expect(lenses.lastIndexOf('frame')).toBeLessThan(lenses.indexOf('intent'));
 
     const accepted = await turn(models, '', '--accept');
-    expect(accepted).toEqual({ code: 0, shown: { kind: 'accepted', path: join(project, 'keyframes.md') } });
+    expect(accepted).toEqual({ code: 0, shown: { kind: 'accepted', path: join(project, 'keyframes.md'), snippet: AGENT_SNIPPET } });
     expect(await check(project)).toMatchObject({ kind: 'checked', exit: 0 });
 
     const slots = valueOf(await loadLenses(LENSES, ['frame', 'intent'])).flatMap((lens) => lens.slots);
@@ -106,6 +112,16 @@ describe('a whole interview through storyboard turn', () => {
     expect(await readFile(join(project, '.storyboard', 'notes', 'brief.md'), 'utf8')).toBe(renderBrief(valueOf(replay(slots, entries))));
     expect(valueOf(resume(slots, entries)).next).toEqual({ kind: 'accepted' });
     expect(entries.at(-1)?.call).toBe(kinds.length + 2);
+
+    // At a terminal, the accept gives the plan's path, says where the snippet goes, then gives it (D12 (snippet-on-accept)).
+    expect(await say(models, '', '--accept')).toEqual({
+      code: 0,
+      stdout: [
+        `Accepted: the plan is at ${join(project, 'keyframes.md')}.`,
+        "Paste keyframes' agent snippet into the file your agents read, such as AGENTS.md, so they read the plan:",
+        AGENT_SNIPPET,
+      ].join('\n\n'),
+    });
   });
 
   test('exits 1 on an accept its check refuses, and writes nothing', async () => {

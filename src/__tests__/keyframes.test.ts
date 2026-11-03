@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { check, readVerdict, type Verdict } from '../keyframes.js';
+import { AGENT_SNIPPET, check, readVerdict, type Verdict } from '../keyframes.js';
 
 /** A plan in `test/fixtures/plans/`. */
 const plan = (name: string): string => new URL(`../../test/fixtures/plans/${name}/`, import.meta.url).pathname;
@@ -67,5 +67,13 @@ describe('readVerdict believes a report only when it reads and agrees with its e
     ['exit 1 on a clean report', 1, report(0, 0), '', 'keyframes check exited 1 on a report of 0 errors and 0 warnings'],
   ])('%s is no verdict', (_name, exit, stdout, stderr, problem) => {
     expect(readVerdict(exit, stdout, stderr)).toEqual<Verdict>({ kind: 'no-verdict', exit, problem });
+  });
+});
+
+describe("the agent snippet is keyframes' own", () => {
+  test('it opens with its heading and names the plan, as keyframes init prints it', () => {
+    expect(AGENT_SNIPPET.split('\n')[0]).toBe('## Keyframes');
+    expect(AGENT_SNIPPET).toContain('`keyframes.md`');
+    expect(AGENT_SNIPPET.endsWith('\n')).toBe(true);
   });
 });

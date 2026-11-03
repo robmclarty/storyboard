@@ -2,11 +2,21 @@ import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { SNIPPET } from '@robmclarty/keyframes/dist/init/snippet.js';
 import manifest from '@robmclarty/keyframes/package.json' with { type: 'json' };
 
 // The keyframes edge, the only module that starts a process: it runs `keyframes check` on a staged
 // draft. The bin is storyboard's own dependency's, never one found on PATH, so the same draft gets
-// the same verdict on every machine (D8 (three-deps)).
+// the same verdict on every machine (D8 (three-deps)). It also gives keyframes' agent snippet, the
+// text `keyframes init` prints, which an accept hands over (D12 (snippet-on-accept)).
+
+/**
+ * keyframes' agent snippet, for the file a project's agents already read, such as `AGENTS.md`, so
+ * they read the plan from the first commit. keyframes 0.3.0 exports only its name from its index,
+ * so this reaches into its `dist/`, a path it doesn't promise, pinned by the version in
+ * `package.json` and by a test on the snippet's first line (D16 (snippet-import)).
+ */
+export const AGENT_SNIPPET: string = SNIPPET;
 
 /** The bin `keyframes check` runs from, as the dependency's manifest names it. */
 const BIN = fileURLToPath(import.meta.resolve(`@robmclarty/keyframes/${manifest.bin.keyframes}`));

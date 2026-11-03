@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Brief, Question, Read, Stamp } from './brief/index.js';
 import { acceptPlan, draftPlan } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
+import { AGENT_SNIPPET } from './keyframes.js';
 import { LENSES, loadLenses, type Lens } from './lens.js';
 import type { Models, Said, SlotView } from './models/index.js';
 import { PACING } from './scheduler.js';
@@ -54,8 +55,11 @@ export type Shown =
   | { readonly kind: 'chunk'; readonly id: string; readonly place: number; readonly of: number; readonly text: string }
   /** The playback is over with nothing corrected: accept, or correct the last chunk under `id`. */
   | { readonly kind: 'accept'; readonly id: string }
-  /** The draft was accepted, and `keyframes.md` is at `path`. */
-  | { readonly kind: 'accepted'; readonly path: string }
+  /**
+   * The draft was accepted, and `keyframes.md` is at `path`. `snippet` is keyframes' agent snippet,
+   * for the file the project's agents read, such as `AGENTS.md` (D12 (snippet-on-accept)).
+   */
+  | { readonly kind: 'accepted'; readonly path: string; readonly snippet: string }
   /** The accept was refused, and why. Nothing was written. */
   | { readonly kind: 'refused'; readonly problem: string }
   /** The session is over: the work is too small to need a plan. */
@@ -252,7 +256,7 @@ const shownOf = (context: Context, session: Session): Read<Shown> => {
     case 'accept':
       return { ok: true, value: { kind: 'accept', id: chunkId(phase.draft?.play.at(-1) ?? 0) } };
     case 'accepted':
-      return { ok: true, value: { kind: 'accepted', path: join(context.request.project, 'keyframes.md') } };
+      return { ok: true, value: { kind: 'accepted', path: join(context.request.project, 'keyframes.md'), snippet: AGENT_SNIPPET } };
     case 'no-planner':
       return { ok: true, value: { kind: 'no-planner', message: NO_PLANNER, work: brief.work, size: brief.size } };
     default:
@@ -273,7 +277,7 @@ const accept = async (context: Context, session: Session): Promise<Reached> => {
     return { session, result: { ok: true, value: { kind: 'refused', problem: accepted.problem } } };
   }
   const taken = await take(context, session, { kind: 'accepted' });
-  return taken.ok ? { session: taken.value, result: { ok: true, value: { kind: 'accepted', path: accepted.value } } } : { session, result: taken };
+  return taken.ok ? { session: taken.value, result: { ok: true, value: { kind: 'accepted', path: accepted.value, snippet: AGENT_SNIPPET } } } : { session, result: taken };
 };
 
 /** Takes what the person said, carries the session on until it's their turn again, and accepts when asked. */

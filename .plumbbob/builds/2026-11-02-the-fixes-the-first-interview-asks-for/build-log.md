@@ -13,7 +13,7 @@ step boundaries. The antidote to "my plan got lost in the noise."
 
 # Build log: The fixes the first interview asks for
 
-**Current step:** 6 — feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
+**Current step:** 7 — feat(cli): hand over keyframes' agent snippet on accept
 **Heavy check:** checkride (set a "check" key in .plumbbob/settings.json to override)
 
 ## Steps
@@ -28,7 +28,7 @@ check green + checkpoint taken, via `/plumbbob:verify` or `/plumbbob:build`.)*
 - ☑ 3. feat(lenses): ask for testable constraints, concrete forks and ideas
 - ☑ 4. feat(emit): write held-by, paths and Scenarios in keyframes' grammar
 - ☑ 5. feat(draft): give a Question the lean of the question it answers
-- ☐ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
+- ☑ 6. feat(draft): lift Scenarios from done, and land a named test as a (new) pointer
 - ☐ 7. feat(cli): hand over keyframes' agent snippet on accept
 - ☐ 8. chore(test): drop the stale key from the two test envs
 - ☐ 9. docs(research): record the second keyframes redraft against the original
@@ -187,3 +187,4 @@ folder, so it rides the branch into the PR.)*
 
 - 2026-11-03 — step 4 checkpointed · fb263ecb4 — feat(emit): write held-by, paths and Scenarios in keyframes' grammar (1 drift, 4m)
 - 2026-11-03 — step 5 checkpointed · 8799b8844 — feat(draft): give a Question the lean of the question it answers (1 drift, 3m)
+- 2026-11-03 — step 6 checkpointed · 2cbfc8761 — feat(draft): lift Scenarios from done, and land a named test as a (new) pointer (2m)

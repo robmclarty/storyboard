@@ -178,6 +178,15 @@ describe('storyboard turn --json, as the skill reads it', () => {
     }
   });
 
+  test("an accepted object carries keyframes' agent snippet, as text that opens with its heading", () => {
+    const accepted = seen.filter(({ shown }) => shown['kind'] === 'accepted').map(({ shown }) => shown);
+    expect(accepted.length).toBeGreaterThan(0);
+    for (const shown of accepted) {
+      expect(typeof shown['snippet']).toBe('string');
+      expect(String(shown['snippet'])).toMatch(/^## Keyframes\n\n.*`keyframes\.md`/);
+    }
+  });
+
   test('exit codes: 0 for a turn that ran, 1 for a refused accept, 2 for a turn that cannot go on', () => {
     const codes = new Map(seen.map(({ code, shown }) => [String(shown['kind']), code]));
     expect(Object.fromEntries(codes)).toEqual({ questions: 0, chunk: 0, accept: 0, accepted: 0, 'no-planner': 0, refused: 1, error: 2 });

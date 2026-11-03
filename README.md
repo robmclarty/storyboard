@@ -74,7 +74,9 @@ When nothing is worth asking, or you pass `--done`, it drafts `keyframes.md` and
 chunk at a time. Reply under the chunk's id: a blank reply passes it, and anything else corrects
 it. Corrections are redrafted after the last chunk, and only the chunks that changed come back.
 Once a playback ends with nothing corrected, `storyboard turn --accept` writes `keyframes.md` to
-the project, and never over one that's there. `--json` prints each turn as JSON, for a front end.
+the project, and never over one that's there. Then it prints keyframes' agent snippet, to paste
+into `AGENTS.md` or whatever file your agents read, so they read the plan from the first commit.
+`--json` prints each turn as JSON, for a front end, the snippet under `snippet`.
 
 ## How it will work
 

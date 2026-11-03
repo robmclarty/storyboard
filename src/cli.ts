@@ -156,7 +156,11 @@ const textOf = (shown: Shown): string => {
     case 'accept':
       return `The playback is over with nothing corrected. Run storyboard turn --accept to write keyframes.md, or correct the last chunk on stdin as {"${shown.id}": "…"}.`;
     case 'accepted':
-      return `Accepted: the plan is at ${shown.path}.`;
+      return [
+        `Accepted: the plan is at ${shown.path}.`,
+        "Paste keyframes' agent snippet into the file your agents read, such as AGENTS.md, so they read the plan:",
+        shown.snippet.trimEnd(),
+      ].join('\n\n');
     case 'refused':
       return shown.problem;
     case 'no-planner':

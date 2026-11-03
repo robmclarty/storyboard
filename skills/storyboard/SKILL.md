@@ -53,7 +53,7 @@ Every turn prints one object, and its `kind` says what to do:
 | `questions` | `lens`, `questions`: each with `id`, `slots`, `text`, `options`, `recommended` | Ask them, then send the answers |
 | `chunk` | `id`, `place`, `of`, `text` | Show the chunk, and ask what's wrong or missing |
 | `accept` | `id` | Ask whether to accept the draft |
-| `accepted` | `path` | Tell them where the plan is, and stop |
+| `accepted` | `path`, `snippet` | Tell them where the plan is, show the snippet and where it goes, and stop |
 | `refused` | `problem` | Relay why, and ask what they'd change |
 | `no-planner` | `message`, `work`, `size` | Relay the message, and stop |
 | `error` | `problem` | Relay it word for word, and stop |
@@ -104,7 +104,9 @@ the `id` it gave.
 
 ### `accepted`, `refused`, `no-planner` and `error`
 
-Tell them the plan is at `path`, and stop. A refused accept writes nothing; relay its `problem`
+Tell them the plan is at `path`. Then show them `snippet` exactly as it is, keyframes' agent
+snippet, and say to paste it into the file their agents already read, such as `AGENTS.md`, so the
+agents read the plan from the first commit. Then stop. A refused accept writes nothing; relay its `problem`
 word for word and ask what they'd change, then send that under the `accept` turn's `id`, which a
 turn with no answers shows again. A tiny piece of work needs no plan; relay the `message` and
 stop. An `error` is a turn that can't go on: relay its `problem` word for word, and don't run
