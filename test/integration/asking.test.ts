@@ -11,8 +11,8 @@ import { LENSES, loadLenses } from '../../src/lens.js';
 import { resume } from '../../src/turn.js';
 import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
 
-// An interview from its first call through intake, the classification and two intent rounds, in a
-// temp directory standing in for the project, with the fake models edge (D9 (models-injected)).
+// An interview from its first call through intake, the classification, the frame's follow-up round
+// and two intent rounds, in a temp directory standing in for the project, with the fake models edge (D9 (models-injected)).
 // Each call is one `storyboard turn`; the session lives only in its files between them. Then the
 // calls that stop short: what each refuses, and what it keeps on disk for the next call.
 
@@ -42,7 +42,7 @@ const questionsOf = (shown: Shown | undefined): Extract<Shown, { kind: 'question
   return shown;
 };
 
-describe('an interview from intake through two intent rounds', () => {
+describe('an interview from intake through the frame\'s follow-up and two intent rounds', () => {
   const models = fakeModels();
   const shown: Shown[] = [];
   let project = '';
@@ -94,30 +94,34 @@ describe('an interview from intake through two intent rounds', () => {
     ]);
   });
 
-  test("the first intent round asks four questions, highest impact first, phrased from the bank", () => {
+  test("the round after intake is the frame's, about the one slot intake never asked about, phrased from the bank (D1 (frame-first))", () => {
     const round = questionsOf(shown[1]);
-    expect(round.lens).toBe('intent');
-    expect(round.questions.map((question) => question.id)).toEqual(['principles-2', 'decisions-2', 'constraints-2', 'taste-2']);
-    expect(round.questions.every((question) => question.recommended !== null)).toBe(true);
-    expect(models.calls.phrase[0]?.round).toEqual(['principles', 'decisions', 'constraints', 'taste']);
-    expect(models.calls.phrase[0]?.bank.every((question) => question.slots.some((slot) => models.calls.phrase[0]?.round.includes(slot)))).toBe(true);
-  });
-
-  test('the second intent round asks the one question left in the lens', () => {
-    expect(questionsOf(shown[2]).questions.map((question) => question.id)).toEqual(['questions-3']);
-  });
-
-  test('with the intent lens asked five times, the frame asks about its last open slot', () => {
-    const round = questionsOf(shown[3]);
     expect(round.lens).toBe('frame');
-    expect(round.questions.map((question) => question.id)).toEqual(['prior-art-4']);
+    expect(round.questions.map((question) => question.id)).toEqual(['prior-art-2']);
+    expect(round.questions.every((question) => question.recommended !== null)).toBe(true);
+    expect(models.calls.phrase[0]?.round).toEqual(['prior-art']);
+  });
+
+  test("once the frame is Clear, the first intent round asks four questions, highest impact first, phrased from the bank", () => {
+    const round = questionsOf(shown[2]);
+    expect(round.lens).toBe('intent');
+    expect(round.questions.map((question) => question.id)).toEqual(['principles-3', 'decisions-3', 'constraints-3', 'taste-3']);
+    expect(round.questions.every((question) => question.recommended !== null)).toBe(true);
+    expect(models.calls.phrase[1]?.round).toEqual(['principles', 'decisions', 'constraints', 'taste']);
+    expect(models.calls.phrase[1]?.bank.every((question) => question.slots.some((slot) => models.calls.phrase[1]?.round.includes(slot)))).toBe(true);
+  });
+
+  test('the second intent round asks about the two slots left, ideas among them', () => {
+    const round = questionsOf(shown[3]);
+    expect(round.lens).toBe('intent');
+    expect(round.questions.map((question) => question.id)).toEqual(['questions-4', 'ideas-4']);
   });
 
   test("interpret is given every slot with its Clear line, and each answer with what it was asked", () => {
     const first = models.calls.interpret[0];
     expect(first?.slots.map((slot) => slot.id)).toEqual(slots.map((slot) => slot.id));
     expect(first?.slots.every((slot) => slot.clear !== '')).toBe(true);
-    const menu = models.calls.interpret[1]?.said.find((said) => said.about.includes('principles'));
+    const menu = models.calls.interpret[2]?.said.find((said) => said.about.includes('principles'));
     expect(menu?.asked).toContain('Options: ');
     expect(menu?.asked).toContain('Recommended: ');
   });
@@ -143,11 +147,11 @@ describe('an interview from intake through two intent rounds', () => {
       'appetite',
       'no-gos',
       'done',
+      'prior-art',
       'principles',
       'constraints',
       'decisions',
       'taste',
-      'questions',
     ]);
     const next = valueOf(resume(slots, entries)).next;
     expect(next).toEqual({ kind: 'answer', questions: questionsOf(shown[3]).questions });

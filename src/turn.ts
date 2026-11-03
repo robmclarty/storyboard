@@ -1,5 +1,5 @@
 import { readLog, replay, writeEntry, type Brief, type Entry, type Question, type Read, type Slot, type Stamp } from './brief/index.js';
-import { CAPS, schedule, type Caps, type OpenQuestion } from './scheduler.js';
+import { PACING, schedule, type OpenQuestion, type Pacing } from './scheduler.js';
 
 // One turn of the interview, as a pure step: the session so far and one event go in, and the log
 // entry it adds, the brief after it and what comes next come out. An event is what the person
@@ -76,10 +76,11 @@ type Phase = {
   readonly accepted: boolean;
 };
 
-/** A session: its slots and caps, its entries, the brief they give and what comes next. */
+/** A session: its slots and pacing, its entries, the brief they give and what comes next. */
 export type Session = {
   readonly slots: readonly Slot[];
-  readonly caps: Caps;
+  /** The caps and the wait's threshold the scheduler runs on (C9 (caps)). */
+  readonly pacing: Pacing;
   readonly entries: readonly Entry[];
   /** The call that wrote the last entry, or 0 before any, so the flow's next call is one more. */
   readonly call: number;
@@ -125,29 +126,29 @@ const advance = (phase: Phase, entry: Entry): Phase => {
 };
 
 /** Every open slot, as the scheduler gives them at the draft. */
-const openOf = (brief: Brief, caps: Caps): readonly OpenQuestion[] => {
-  const drafted = schedule(brief, { done: true, caps });
+const openOf = (brief: Brief, pacing: Pacing): readonly OpenQuestion[] => {
+  const drafted = schedule(brief, { done: true, ...pacing });
   return drafted.kind === 'draft' ? drafted.open : [];
 };
 
 /** What comes next in a playback: the next chunk, a redraft once something was corrected, or the accept. */
-const playback = (draft: Draft, brief: Brief, caps: Caps): Next => {
+const playback = (draft: Draft, brief: Brief, pacing: Pacing): Next => {
   const chunk = draft.play[draft.heard];
   if (chunk !== undefined) {
     return { kind: 'play', chunk, text: draft.chunks[chunk] ?? '' };
   }
   return draft.corrections.length === 0
     ? { kind: 'accept' }
-    : { kind: 'draft', open: openOf(brief, caps), previous: draft.chunks, corrections: draft.corrections };
+    : { kind: 'draft', open: openOf(brief, pacing), previous: draft.chunks, corrections: draft.corrections };
 };
 
 /** What comes next, from the brief and the phase. */
-const decide = (slots: readonly Slot[], brief: Brief, phase: Phase, caps: Caps): Next => {
+const decide = (slots: readonly Slot[], brief: Brief, phase: Phase, pacing: Pacing): Next => {
   if (phase.accepted) {
     return { kind: 'accepted' };
   }
   if (phase.draft !== null) {
-    return playback(phase.draft, brief, caps);
+    return playback(phase.draft, brief, pacing);
   }
   if (!phase.asked) {
     return { kind: 'intake', lens: slots[0]?.lens ?? '' };
@@ -161,7 +162,7 @@ const decide = (slots: readonly Slot[], brief: Brief, phase: Phase, caps: Caps):
   if (brief.size === 'tiny') {
     return { kind: 'no-planner' };
   }
-  const next = schedule(brief, { done: phase.done, caps });
+  const next = schedule(brief, { done: phase.done, ...pacing });
   return next.kind === 'ask' ? next : { kind: 'draft', open: next.open, previous: null, corrections: [] };
 };
 
@@ -268,7 +269,7 @@ const step = (session: Session, entry: Entry): Read<Session> => {
     return { ok: false, problem: brief.problem };
   }
   const phase = advance(session.phase, entry);
-  const next = decide(session.slots, brief.value, phase, session.caps);
+  const next = decide(session.slots, brief.value, phase, session.pacing);
   return { ok: true, value: { ...session, entries, call: entry.call, brief: brief.value, phase, next } };
 };
 
@@ -278,7 +279,7 @@ const step = (session: Session, entry: Entry): Read<Session> => {
  * entry that couldn't have come when it did, from a call before the last entry's or one past the
  * next, is refused with its line, counting the first entry as line 1.
  */
-export const resume = (slots: readonly Slot[], entries: readonly Entry[], caps: Caps = CAPS): Read<Session> => {
+export const resume = (slots: readonly Slot[], entries: readonly Entry[], pacing: Pacing = PACING): Read<Session> => {
   if (slots.length === 0) {
     return { ok: false, problem: 'a session needs a lens with slots' };
   }
@@ -287,7 +288,7 @@ export const resume = (slots: readonly Slot[], entries: readonly Entry[], caps: 
     return brief;
   }
   const phase: Phase = { asked: false, pending: [], done: false, draft: null, accepted: false };
-  let session: Session = { slots, caps, entries: [], call: 0, brief: brief.value, phase, next: decide(slots, brief.value, phase, caps) };
+  let session: Session = { slots, pacing, entries: [], call: 0, brief: brief.value, phase, next: decide(slots, brief.value, phase, pacing) };
   for (const [index, entry] of entries.entries()) {
     const stepped = step(session, entry);
     if (!stepped.ok) {

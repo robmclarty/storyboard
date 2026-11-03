@@ -72,13 +72,13 @@ describe('from the last asking round to an accepted keyframes.md', () => {
 
   beforeAll(async () => {
     await s.open();
-    // Intake, two intent rounds, then the frame's last question: the last asking round.
+    // Intake, the frame's follow-up round, then the intent lens's two: the last asking round.
     let shown = shownAs('questions', await s.call(models));
     shown = shownAs('questions', await s.call(models, { answers: INTAKE }));
     shown = shownAs('questions', await s.call(models, { answers: answersTo(shown) }));
     shown = shownAs('questions', await s.call(models, { answers: answersTo(shown) }));
-    expect(shown.questions.map((question) => question.id)).toEqual(['prior-art-4']);
-    // Answering it leaves nothing worth asking, so the same call drafts and plays the first chunk.
+    expect(shown.questions.map((question) => question.id)).toEqual(['questions-4', 'ideas-4']);
+    // Answering them leaves nothing worth asking, so the same call drafts and plays the first chunk.
     let chunk = shownAs('chunk', await s.call(models, { answers: answersTo(shown) }));
     firstDraft = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? entry.chunks : []));
     // Each chunk is passed but the Decisions one, which is corrected; the correction is read into the slot it touches.

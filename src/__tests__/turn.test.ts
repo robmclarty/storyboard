@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { readLog, readSlot, writeEntry, type Entry, type Question, type Slot, type SlotRow, type Stamp } from '../brief/index.js';
+import { CAPS } from '../scheduler.js';
 import { resume, turn, type Event, type Next, type Session } from '../turn.js';
 
 const AT = '2026-10-28T10:00:00.000Z';
@@ -58,14 +59,14 @@ const INTAKE_QUESTIONS = [
   question('intake-3', ['no-gos']),
 ];
 
-/** Intake: its three open questions, their answers, and a medium library. */
+/** Intake: its three open questions, their answers, which leave the problem and the appetite Partial, and a medium library. */
 const INTAKE: readonly Event[] = [
   asked(...INTAKE_QUESTIONS),
   answered(
-    { 'intake-1': 'A planner that interviews me.', 'intake-2': 'A month of evenings.', 'intake-3': 'Never touch the pilots.' },
+    { 'intake-1': 'A planner that interviews me.', 'intake-2': 'A month, maybe.', 'intake-3': 'Never touch the pilots.' },
     partial('problem', 'Plans lose what the person said.'),
     clear('audience', 'Rob.'),
-    clear('appetite', 'A month of evenings.'),
+    partial('appetite', 'A month, maybe.'),
     clear('no-gos', 'Never write into a pilot repo.'),
   ),
   { kind: 'classified', work: 'library', size: 'medium' },
@@ -128,9 +129,13 @@ describe('a whole session, from intake to accepted', () => {
   const CORRECTED = '## Decisions\n\n- **D1 (postgres)**: Postgres.';
   const EVENTS: readonly Event[] = [
     ...INTAKE,
-    asked(question('q1', ['decisions'], ['SQLite', 'Postgres'], 'SQLite'), question('q2', ['principles'], [], 'Losing work is worse than being slow.'), question('q3', ['taste'])),
-    answered({ q1: 'SQLite', q2: 'Yes.' }, clear('decisions', 'One SQLite file.'), clear('principles', 'Losing work is worse than being slow.')),
-    asked(question('q4', ['problem'])),
+    // The frame's follow-ups come first: its Partial slots, the impact-3 problem before the appetite.
+    asked(question('q1', ['problem'], [], 'Plans lose what the person said.'), question('q2', ['appetite'], ['A few weekends', 'A month of evenings'], 'A month of evenings')),
+    answered({ q1: 'Plans lose what the person said, and nobody can tell what was decided.' }, clear('problem', 'Plans lose what the person said.')),
+    // With the frame's impact-3 slots Clear, the intent lens gets its round, every slot of it unasked.
+    asked(question('q3', ['decisions'], ['SQLite', 'Postgres'], 'SQLite'), question('q4', ['principles'], [], 'Losing work is worse than being slow.'), question('q5', ['taste'], [], 'Quiet.')),
+    answered({ q3: 'SQLite', q4: 'Yes.' }, clear('decisions', 'One SQLite file.'), clear('principles', 'Losing work is worse than being slow.')),
+    asked(question('q6', ['appetite'], [], 'A month of evenings.')),
     { kind: 'done' },
     { kind: 'drafted', chunks: CHUNKS },
     { kind: 'passed' },
@@ -151,6 +156,8 @@ describe('a whole session, from intake to accepted', () => {
       'answer',
       'ask',
       'answer',
+      'ask',
+      'answer',
       'draft',
       'play',
       'play',
@@ -166,50 +173,51 @@ describe('a whole session, from intake to accepted', () => {
     expect(nexts.slice(0, 3)).toEqual([{ kind: 'intake', lens: 'frame' }, { kind: 'answer', questions: INTAKE_QUESTIONS }, { kind: 'classify' }]);
   });
 
-  test('the scheduler picks each round, and a round that closes with a question unanswered moves on', () => {
-    expect(nexts[3]).toEqual({ kind: 'ask', lens: 'intent', slots: ['decisions', 'principles', 'taste'] });
-    expect(nexts[5]).toEqual({ kind: 'ask', lens: 'frame', slots: ['problem'] });
+  test("the scheduler picks each round: the frame's follow-ups first, the intent lens once the frame's impact-3 slots are Clear, and a round that closes with a question unanswered moves on", () => {
+    expect(nexts[3]).toEqual({ kind: 'ask', lens: 'frame', slots: ['problem', 'appetite'] });
+    expect(nexts[5]).toEqual({ kind: 'ask', lens: 'intent', slots: ['decisions', 'principles', 'taste'] });
+    expect(nexts[7]).toEqual({ kind: 'ask', lens: 'frame', slots: ['appetite'] });
   });
 
-  test('"done" with a question waiting goes straight to the draft, every open slot an open Question', () => {
-    const draft = nexts[7];
+  test('"done" with a question waiting goes straight to the draft, every open slot an open Question with what its last question recommended', () => {
+    const draft = nexts[9];
     expect(draft?.kind).toBe('draft');
     expect(draft?.kind === 'draft' && draft.open.map((open) => [open.slot.id, open.recommended])).toEqual([
-      ['problem', null],
-      ['taste', null],
+      ['appetite', 'A month of evenings.'],
+      ['taste', 'Quiet.'],
     ]);
     expect(draft?.kind === 'draft' && [draft.previous, draft.corrections]).toEqual([null, []]);
   });
 
   test('a drafted event carries its chunks, and the turn plays them back one at a time', () => {
-    expect(nexts.slice(8, 11)).toEqual(CHUNKS.map((text, chunk) => ({ kind: 'play', chunk, text })));
+    expect(nexts.slice(10, 13)).toEqual(CHUNKS.map((text, chunk) => ({ kind: 'play', chunk, text })));
   });
 
   test('a correction is its own entry, keyed to its chunk, and reopens the slots it touches', () => {
-    const correction = entries[9];
+    const correction = entries[11];
     expect(correction).toEqual({
       kind: 'corrected',
-      call: 6,
+      call: 7,
       at: AT,
       chunk: 1,
       text: 'D1 should be Postgres.',
       items: ['D1'],
       updates: [partial('decisions', 'Postgres, probably.')],
     });
-    const before = resumed(entries.slice(0, 9)).brief.slots.find((state) => state.slot.id === 'decisions');
-    const after = resumed(entries.slice(0, 10)).brief.slots.find((state) => state.slot.id === 'decisions');
+    const before = resumed(entries.slice(0, 11)).brief.slots.find((state) => state.slot.id === 'decisions');
+    const after = resumed(entries.slice(0, 12)).brief.slots.find((state) => state.slot.id === 'decisions');
     expect([before?.status, after?.status]).toEqual(['clear', 'partial']);
   });
 
   test('after the last chunk, the redraft gets the draft before it and the corrections, word for word', () => {
-    const redraft = nexts[11];
+    const redraft = nexts[13];
     expect(redraft?.kind === 'draft' && redraft.previous).toEqual(CHUNKS);
     expect(redraft?.kind === 'draft' && redraft.corrections).toEqual([{ chunk: 1, text: 'D1 should be Postgres.', items: ['D1'] }]);
-    expect(redraft?.kind === 'draft' && redraft.open.map((open) => open.slot.id)).toEqual(['problem', 'decisions', 'taste']);
+    expect(redraft?.kind === 'draft' && redraft.open.map((open) => open.slot.id)).toEqual(['appetite', 'decisions', 'taste']);
   });
 
   test('the next draft plays back again, only the chunks whose text changed, then asks for the accept', () => {
-    expect(nexts.slice(12)).toEqual([{ kind: 'play', chunk: 1, text: CORRECTED }, { kind: 'accept' }, { kind: 'accepted' }]);
+    expect(nexts.slice(14)).toEqual([{ kind: 'play', chunk: 1, text: CORRECTED }, { kind: 'accept' }, { kind: 'accepted' }]);
   });
 
   test('every turn returns the entry it adds: its event, stamped as given, with the chunk numbered', () => {
@@ -221,10 +229,11 @@ describe('a whole session, from intake to accepted', () => {
 
   test('grouped by the call that wrote them, the entries give one exchange per call', () => {
     const calls = Map.groupBy(entries, (entry) => entry.call);
-    expect([...calls.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect([...calls.keys()]).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect([...calls.values()].map((call) => call.map((entry) => entry.kind))).toEqual([
       ['asked'],
       ['answered', 'classified', 'asked'],
+      ['answered', 'asked'],
       ['answered', 'asked'],
       ['done', 'drafted'],
       ['passed'],
@@ -234,7 +243,7 @@ describe('a whole session, from intake to accepted', () => {
       ['accepted'],
     ]);
     const handed = [...calls.values()].map((call) => resumed(entries.slice(0, entries.lastIndexOf(call.at(-1)!) + 1)).next.kind);
-    expect(handed).toEqual(['answer', 'answer', 'answer', 'play', 'play', 'play', 'play', 'accept', 'accepted']);
+    expect(handed).toEqual(['answer', 'answer', 'answer', 'answer', 'play', 'play', 'play', 'play', 'accept', 'accepted']);
   });
 
   test('replaying the entries gives the same brief and the same next step, after every turn', () => {
@@ -259,7 +268,7 @@ describe('a whole session, from intake to accepted', () => {
 
 describe('"done"', () => {
   test('in an asking turn with questions waiting, goes straight to the draft', () => {
-    const { nexts } = run([...INTAKE, asked(question('q1', ['decisions'])), { kind: 'done' }]);
+    const { nexts } = run([...INTAKE, asked(question('q1', ['problem'], [], 'Plans lose what was said.')), { kind: 'done' }]);
     expect(nexts.at(-2)?.kind).toBe('answer');
     expect(nexts.at(-1)?.kind).toBe('draft');
   });
@@ -357,9 +366,9 @@ describe('a turn refuses an event that can\'t come now, and leaves the session a
     ['intake about another lens', [], asked(question('intake-1', ['principles'])), 'intake asks about the frame lens, and "principles" isn\'t in it'],
     ['a classification before intake is answered', [asked(...INTAKE_QUESTIONS)], { kind: 'classified', work: 'game', size: 'small' }, "can't come now: the session is waiting for the person's answers"],
     ['a second classification', ROUND, { kind: 'classified', work: 'game', size: 'small' }, "can't come now: the session is waiting for the next round's questions"],
-    ['a round about a slot it did not pick', ROUND, asked(question('q1', ['problem'])), 'the question "q1" asks about a slot this round didn\'t pick, which picked decisions, principles, taste'],
-    ['a round asking about one slot twice', ROUND, asked(question('q1', ['decisions']), question('q2', ['decisions'])), 'two questions ask about "decisions", and a round asks one question a slot'],
-    ['a round while answers are awaited', [...ROUND, asked(question('q1', ['decisions']))], asked(question('q2', ['taste'])), "can't come now: the session is waiting for the person's answers"],
+    ['a round about a slot it did not pick', ROUND, asked(question('q1', ['decisions'])), 'the question "q1" asks about a slot this round didn\'t pick, which picked problem, appetite'],
+    ['a round asking about one slot twice', ROUND, asked(question('q1', ['problem']), question('q2', ['problem'])), 'two questions ask about "problem", and a round asks one question a slot'],
+    ['a round while answers are awaited', [...ROUND, asked(question('q1', ['problem']))], asked(question('q2', ['appetite'])), "can't come now: the session is waiting for the person's answers"],
     ['a draft while asking', ROUND, { kind: 'drafted', chunks: ['x'] }, "can't come now: the session is waiting for the next round's questions"],
     ['a pass before any draft', ROUND, { kind: 'passed' }, '"passed" can\'t come now'],
     ['an accept during playback', [...ROUND, { kind: 'done' }, { kind: 'drafted', chunks: ['x', 'y'] }], { kind: 'accepted' }, '"accepted" can\'t come now: the session is waiting for a pass or a correction on the chunk being played'],
@@ -402,9 +411,14 @@ describe('resume', () => {
     expect(resume([], [])).toEqual({ ok: false, problem: 'a session needs a lens with slots' });
   });
 
-  test('takes the caps it is given, and the session keeps them', () => {
-    const read = resume(SLOTS, run(INTAKE).entries, { round: 1, lens: 5 });
-    expect(read.ok && read.value.next).toEqual({ kind: 'ask', lens: 'intent', slots: ['decisions'] });
+  test('takes the pacing it is given, and the session keeps it', () => {
+    const { entries } = run(INTAKE);
+    const narrow = resume(SLOTS, entries, { caps: { round: 1, lens: 6 }, threshold: 'clear' });
+    expect(narrow.ok && narrow.value.next).toEqual({ kind: 'ask', lens: 'frame', slots: ['problem'] });
+    expect(narrow.ok && narrow.value.pacing).toEqual({ caps: { round: 1, lens: 6 }, threshold: 'clear' });
+    // At Partial, intake's answers already clear the wait, and the intent lens's unasked slots come first.
+    const loose = resume(SLOTS, entries, { caps: CAPS, threshold: 'partial' });
+    expect(loose.ok && loose.value.next).toEqual({ kind: 'ask', lens: 'intent', slots: ['decisions', 'principles', 'taste'] });
   });
 });
 
@@ -418,7 +432,7 @@ describe('the call that wrote each entry', () => {
   });
 
   test("a turn takes the session's last call, or the next one", () => {
-    const event = asked(question('q1', ['decisions']));
+    const event = asked(question('q1', ['problem'], [], 'Plans lose what was said.'));
     for (const call of [2, 3]) {
       const turned = turn(session, event, { call, at: AT });
       expect(turned.ok && [turned.value.entry.call, turned.value.session.call]).toEqual([call, call]);
@@ -431,7 +445,7 @@ describe('the call that wrote each entry', () => {
     ['a first entry from any call but the first', 0, 2, 'the entry is from call 2, which skips call 1'],
   ])('a turn refuses %s, and leaves the session as it was', (_name, last, call, problem) => {
     const before = last === 0 ? resumed([]) : session;
-    expect(turn(before, asked(question('q1', ['decisions'])), { call, at: AT })).toEqual({ ok: false, problem });
+    expect(turn(before, asked(question('q1', ['problem'])), { call, at: AT })).toEqual({ ok: false, problem });
     expect(resumed(before.entries)).toEqual(before);
   });
 

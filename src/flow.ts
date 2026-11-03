@@ -5,6 +5,7 @@ import { acceptPlan, draftPlan } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
 import { LENSES, loadLenses, type Lens } from './lens.js';
 import type { Models, Said, SlotView } from './models/index.js';
+import { PACING } from './scheduler.js';
 import { openStore, type Store } from './store.js';
 import { resume, turn, type Event, type Next, type Session } from './turn.js';
 
@@ -310,9 +311,13 @@ export const runTurn = async ({ models, now }: Deps, request: Request): Promise<
   if (!entries.ok) {
     return fromFile('answers.jsonl', entries);
   }
+  // The plan's pacing: four a round, six a lens with intake's uncounted, and the intent lens waits until the
+  // frame's impact-3 slots are Clear. It's named here so a live run that over-asks the frame can drop the
+  // threshold to Partial in one place (C9 (caps), D15 (clear-threshold)).
   const resumed = resume(
     lenses.value.flatMap((lens) => lens.slots),
     entries.value,
+    PACING,
   );
   if (!resumed.ok) {
     return fromFile('answers.jsonl', resumed);

@@ -61,17 +61,21 @@ const replyTo = (shown: Shown): string => {
   return shown.kind === 'chunk' ? JSON.stringify({ [shown.id]: '' }) : '';
 };
 
-/** Drives the interview from its first call until it asks for the accept, and gives every kind it showed. */
-const toAccept = async (models: FakeModels): Promise<readonly Shown['kind'][]> => {
+/** Drives the interview from its first call until it asks for the accept, and gives every kind it showed and the lens of each round of questions. */
+const toAccept = async (models: FakeModels): Promise<{ readonly kinds: readonly Shown['kind'][]; readonly lenses: readonly string[] }> => {
   const kinds: Shown['kind'][] = [];
+  const lenses: string[] = [];
   let { code, shown } = await turn(models, '');
   for (let calls = 1; shown.kind !== 'accept'; calls += 1) {
     expect(code).toBe(0);
     expect(calls).toBeLessThan(CALLS);
     kinds.push(shown.kind);
+    if (shown.kind === 'questions') {
+      lenses.push(shown.lens);
+    }
     ({ code, shown } = await turn(models, replyTo(shown)));
   }
-  return kinds;
+  return { kinds, lenses };
 };
 
 /** The value a read gave, failing the test on a refusal. */
@@ -85,9 +89,13 @@ const valueOf = <T>(read: Read<T>): T => {
 describe('a whole interview through storyboard turn', () => {
   test('runs from the first call to an accepted keyframes.md, and the session replays', async () => {
     const models = fakeModels();
-    const kinds = await toAccept(models);
+    const { kinds, lenses } = await toAccept(models);
     expect(kinds[0]).toBe('questions');
     expect(kinds).toContain('chunk');
+    // Intake and the frame's follow-up rounds all come before any intent round (D1 (frame-first)).
+    expect(lenses[0]).toBe('frame');
+    expect(lenses.lastIndexOf('frame')).toBeGreaterThan(0);
+    expect(lenses.lastIndexOf('frame')).toBeLessThan(lenses.indexOf('intent'));
 
     const accepted = await turn(models, '', '--accept');
     expect(accepted).toEqual({ code: 0, shown: { kind: 'accepted', path: join(project, 'keyframes.md') } });

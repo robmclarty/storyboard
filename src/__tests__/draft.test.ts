@@ -10,7 +10,7 @@ import { readSlot, replay, type Brief, type Entry, type Read, type Slot } from '
 import { draftPlan } from '../draft.js';
 import type { Lens } from '../lens.js';
 import { modelsOn } from '../models/index.js';
-import { CAPS, schedule } from '../scheduler.js';
+import { PACING, schedule } from '../scheduler.js';
 import { openStore, type Store } from '../store.js';
 
 // The draft step on fascicle's stub engine through the real models edge, a real store in a temp
@@ -55,7 +55,7 @@ const BRIEF: Brief = valueOf(replay(SLOTS, ENTRIES));
 
 /** The draft the brief is due, as the scheduler gives it: taste open, with its recommended default. */
 const due = (): Extract<Parameters<typeof draftPlan>[2], { kind: 'draft' }> => {
-  const next = schedule(BRIEF, { done: true, caps: CAPS });
+  const next = schedule(BRIEF, { done: true, ...PACING });
   if (next.kind !== 'draft') {
     throw new Error('expected the draft');
   }
