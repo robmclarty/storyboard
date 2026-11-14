@@ -51,6 +51,7 @@ Every turn prints one object, and its `kind` says what to do:
 | kind | fields | what you do |
 | --- | --- | --- |
 | `questions` | `lens`, `questions`: each with `id`, `slots`, `text`, `options`, `recommended` | Ask them, then send the answers |
+| `research` | `message` | Relay the message, then run the next turn with no answers |
 | `chunk` | `id`, `place`, `of`, `text` | Show the chunk, and ask what's wrong or missing |
 | `accept` | `id` | Ask whether to accept the draft |
 | `accepted` | `path`, `snippet` | Tell them where the plan is, show the snippet and where it goes, and stop |
@@ -79,6 +80,17 @@ Every later round is up to four questions, each recommending an answer:
   word for word, even when it's only "yes".
 
 Then run one turn with every answer from the round.
+
+A question about something research found ends with its source in parentheses. Ask it word for
+word like any other, source and all, so the person can look before they answer.
+
+### `research`
+
+Once the frame is through, storyboard looks on the web for what already does what the person
+described, and asks how theirs differs. That takes a few minutes, so the turn stops first and says
+so. Relay its `message` word for word, then run the next turn with no answers, which runs the
+research and shows the next round. If the person would rather skip it, run that turn with
+`--done` instead, which drafts without it.
 
 ### `chunk`
 

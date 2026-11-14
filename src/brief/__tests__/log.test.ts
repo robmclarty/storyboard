@@ -36,12 +36,28 @@ const EVERY: readonly Entry[] = [
       { slot: 'decisions', status: 'missing', value: [] },
     ],
   },
+  {
+    kind: 'researched',
+    call: 7,
+    at: AT,
+    findings: [{ id: 'competitive-1', slot: 'rivals', text: 'Spec Kit asks to clarify before it plans.', source: 'https://github.com/github/spec-kit' }],
+    notes: ['The academic lens found nothing worth asking about.'],
+  },
+  {
+    kind: 'asked',
+    call: 7,
+    at: AT,
+    questions: [{ id: 'rivals-7', slots: ['rivals'], text: 'How is yours different?', options: [], recommended: 'It asks less.', findings: ['competitive-1'] }],
+  },
 ];
+
+/** A researched entry with these findings, as a line. */
+const researched = (findings: string): string => `{"kind":"researched","call":1,"at":"${AT}","findings":[${findings}],"notes":[]}`;
 
 describe('writeEntry and readLog', () => {
   test('the session holds an entry of every kind', () => {
     expect(new Set(EVERY.map((entry) => entry.kind))).toEqual(
-      new Set(['asked', 'answered', 'classified', 'done', 'drafted', 'passed', 'corrected', 'accepted']),
+      new Set(['asked', 'answered', 'classified', 'researched', 'done', 'drafted', 'passed', 'corrected', 'accepted']),
     );
   });
 
@@ -170,6 +186,22 @@ describe('a malformed entry is refused with its line number', () => {
     const found = refusal(DONE, DONE, bad, DONE);
     expect(found?.line).toBe(3);
     expect(found?.problem).toContain(problem);
+  });
+
+  test.each([
+    ['a finding with no source', researched('{"id":"f1","slot":"rivals","text":"A tool."}'), '"findings"[0] has no "source"'],
+    ['a finding whose source is not a web address', researched('{"id":"f1","slot":"rivals","text":"A tool.","source":"a tool"}'), '"findings"[0].source isn\'t a web address'],
+    ['two findings with one id', researched(['a', 'b'].map((text) => `{"id":"f1","slot":"rivals","text":"${text}","source":"https://a.example/"}`).join(',')), '"findings" names "f1" twice'],
+    ['research with no notes field', `{"kind":"researched","call":1,"at":"${AT}","findings":[]}`, 'the entry has no "notes"'],
+    ['a question raising no findings', question('"options":[],"recommended":null,"findings":[]'), '"questions"[0].findings has 0 items'],
+    ['a question raising one finding twice', question('"options":[],"recommended":null,"findings":["f1","f1"]'), '"questions"[0].findings names "f1" twice'],
+  ])('research: %s', (_name, bad, problem) => {
+    expect(refusal(bad)?.problem).toContain(problem);
+  });
+
+  test('a question that raises no finding writes no findings field, so a log from before research reads and writes as it was', () => {
+    const plain = line(SESSION[0]!);
+    expect(plain).not.toContain('findings');
   });
 
   test('the first malformed line is the one named', () => {

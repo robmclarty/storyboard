@@ -8,7 +8,8 @@ import { readSlot, type Read, type Slot } from './brief/index.js';
 // makes each one Clear, `questions.md` is its question bank, and `rubric.md` says what a good draft
 // holds. This reads a lens into typed values, its slots through the core's own reader, and refuses
 // anything that doesn't read with the file and the line it's on, so a typo in a lens fails a test
-// instead of an interview (D12 (slots-in-lenses)).
+// instead of an interview (D12 (slots-in-lenses)). A lens whose frontmatter says `source: research`
+// is one research fills: its slots join the board only once a finding bears on them.
 
 /** The lenses that ship with storyboard, one level above both src/ and dist/. */
 export const LENSES = fileURLToPath(new URL('../lenses/', import.meta.url));
@@ -35,6 +36,8 @@ export type BankQuestion = {
 /** A lens: its slots, what makes each Clear, its question bank and its drafting rubric. */
 export type Lens = {
   readonly name: string;
+  /** Whether research fills its slots, so each is asked about only once a finding bears on it. */
+  readonly found: boolean;
   readonly slots: readonly Slot[];
   /** What makes each slot Clear, by the slot's id: what `interpret` judges a slot's status against. */
   readonly clear: ReadonlyMap<string, string>;
@@ -260,8 +263,11 @@ const clearOf = (slots: readonly Slot[], section: Section): ReadonlyMap<string, 
   return clear;
 };
 
-/** Reads `SKILL.md`: its frontmatter, which names the lens, its slots, and what makes each Clear. */
-const readSkill = (lens: string, text: string): Pick<Lens, 'slots' | 'clear'> => {
+/** Where a lens's slots are filled from, when its frontmatter says: research is the only source a lens can name. */
+const SOURCES: ReadonlySet<string> = new Set(['research']);
+
+/** Reads `SKILL.md`: its frontmatter, which names the lens and where its slots are filled from, its slots, and what makes each Clear. */
+const readSkill = (lens: string, text: string): Pick<Lens, 'found' | 'slots' | 'clear'> => {
   const { fields, body } = frontmatter(linesOf(text));
   if (fields.get('name') !== lens) {
     refuse(1, `its frontmatter names the lens "${fields.get('name') ?? ''}", and its folder is "${lens}"`);
@@ -269,9 +275,15 @@ const readSkill = (lens: string, text: string): Pick<Lens, 'slots' | 'clear'> =>
   if ((fields.get('description') ?? '') === '') {
     refuse(1, 'its frontmatter has no description');
   }
+  const source = fields.get('source');
+  if (source !== undefined && !SOURCES.has(source)) {
+    refuse(1, `its frontmatter says its slots come from "${source}", and the only source is research`);
+  }
+  const found = source !== undefined;
   const sections = sectionsOf(body);
-  const slots = slotsOf(lens, sectionAt(sections, 'Slots'));
-  return { slots, clear: clearOf(slots, sectionAt(sections, 'When a slot is Clear')) };
+  const read = slotsOf(lens, sectionAt(sections, 'Slots'));
+  const slots = found ? read.map((slot): Slot => ({ ...slot, found: true })) : read;
+  return { found, slots, clear: clearOf(slots, sectionAt(sections, 'When a slot is Clear')) };
 };
 
 const KEYS: ReadonlySet<string> = new Set(['kind', 'slots', 'option', 'recommended']);
@@ -377,7 +389,7 @@ export const readLens = (name: string, files: Files): Read<Lens> => {
   if (!skill.ok) {
     return skill;
   }
-  const { slots, clear } = skill.value;
+  const { found, slots, clear } = skill.value;
   const questions = attempt(`${name}/${FILES.questions}`, () => readQuestions(name, slots, files.questions));
   if (!questions.ok) {
     return questions;
@@ -386,7 +398,7 @@ export const readLens = (name: string, files: Files): Read<Lens> => {
   if (rubric === '') {
     return { ok: false, problem: `${name}/${FILES.rubric}: it's empty` };
   }
-  return { ok: true, value: { name, slots, clear, questions: questions.value, rubric } };
+  return { ok: true, value: { name, found, slots, clear, questions: questions.value, rubric } };
 };
 
 /** The code a failed file call gives, such as `ENOENT`. */
@@ -441,6 +453,9 @@ const sharedProblem = (lenses: readonly Lens[], what: string, idsOf: (lens: Lens
 /** Why lenses that each read can't be used together, or undefined when they can. */
 const togetherProblem = (lenses: readonly Lens[]): string | undefined => {
   const late = lenses.slice(1).find((lens) => lens.questions.some((question) => question.kind === 'intake'));
+  if (lenses[0]?.found === true) {
+    return `the ${lenses[0].name} lens is filled by research, which runs after the first lens, so it can't be first`;
+  }
   return (
     sharedProblem(lenses, 'slot', (lens) => lens.slots.map((slot) => slot.id)) ??
     sharedProblem(lenses, 'question', (lens) => lens.questions.map((question) => question.id)) ??

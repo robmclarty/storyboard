@@ -32,6 +32,16 @@ export type Reach = { readonly provider: 'ollama' | 'claude_cli' | 'anthropic' |
  */
 const NO_TOOLS = { claude_cli: { extra_args: ['--strict-mcp-config', '--tools', ''] } };
 
+/** The web's two tools, by the claude CLI's names, and nothing that reads a file. */
+const WEB = ['WebSearch', 'WebFetch'];
+
+/**
+ * What a research call on the claude CLI runs it with: the web's two tools alone, offered and
+ * allowed, so it can search and fetch but never read the project, and no MCP servers. Every other
+ * call keeps `NO_TOOLS` (D21 (frontier-provider), and its exception for research).
+ */
+const WEB_TOOLS = { claude_cli: { allowed_tools: WEB, extra_args: ['--strict-mcp-config', '--tools', WEB.join(',')] } };
+
 /** One call to a model, as a `model_step` is configured. */
 type Call<T> = Reach & {
   readonly engine: Engine;
@@ -40,6 +50,8 @@ type Call<T> = Reach & {
   readonly system: string;
   readonly schema: ToolSchema<T>;
   readonly max_tokens?: number;
+  /** Whether it may search and fetch the web: only research's calls, and only on the claude CLI. */
+  readonly web?: true;
 };
 
 /** How many issues a refusal names before it stops. */
@@ -79,7 +91,9 @@ const whereOf = ({ id, provider, model }: Reach & { readonly id: string }): stri
 
 /** Runs one call with `prompt` as its user message, giving the reply its schema holds it to. */
 export const ask = async <T>(call: Call<T>, prompt: string): Promise<Read<T>> => {
-  const step = model_step({ ...call, schema_repair_attempts: 1, ...(call.provider === 'claude_cli' ? { provider_options: NO_TOOLS } : {}) });
+  const { web, ...options } = call;
+  const tools = web === true ? WEB_TOOLS : NO_TOOLS;
+  const step = model_step({ ...options, schema_repair_attempts: 1, ...(call.provider === 'claude_cli' ? { provider_options: tools } : {}) });
   try {
     return { ok: true, value: await run(step, prompt, { install_signal_handlers: false }) };
   } catch (error) {

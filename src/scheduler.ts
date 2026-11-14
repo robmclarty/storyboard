@@ -5,7 +5,8 @@ import type { Brief, Question, Slot } from './brief/index.js';
 // the three rules the first live interview asked for: a lens waits for the lenses before it
 // (D1 (frame-first)), every slot is asked about once before any is asked twice
 // (D2 (every-slot-once)), and a slot nobody has asked about counts as Missing whatever an aside
-// left in it (D17 (unasked-scores-missing)).
+// left in it (D17 (unasked-scores-missing)). A slot research fills is worth asking about only
+// while a finding about it is still to be raised, since its questions are about what was found.
 
 type SlotState = Brief['slots'][number];
 type Status = SlotState['status'];
@@ -91,6 +92,10 @@ const openQuestions = (brief: Brief): readonly OpenQuestion[] =>
     .filter((state) => state.status !== 'clear')
     .map(({ slot, value }) => ({ section: 'questions', slot, value, asked: brief.questions.filter((question) => question.slots.includes(slot.id)) }));
 
+/** Whether a slot has something left to ask: always, unless research fills it and every finding about it has been raised. */
+const askable = (brief: Brief, state: SlotState): boolean =>
+  state.slot.found !== true || brief.findings.some((finding) => finding.slot === state.slot.id && !finding.raised);
+
 /**
  * Picks the next round, or the draft. A lens is ready to be asked once every lens before it is
  * through: its broad pass is over, or it's at its cap (D1 (frame-first)). The round asks about one
@@ -110,7 +115,7 @@ export const schedule = (brief: Brief, { done, caps, threshold }: { readonly don
   const ready = lenses.map((_, index) => lenses.slice(0, index).every(through));
   const worth = brief.slots
     .map((state, order) => ({ state, order, lens: lenses.indexOf(state.slot.lens), score: score(state) }))
-    .filter((each) => !done && each.score >= FLOOR && room(each.state.slot.lens) > 0 && ready[each.lens] === true)
+    .filter((each) => !done && each.score >= FLOOR && room(each.state.slot.lens) > 0 && ready[each.lens] === true && askable(brief, each.state))
     .toSorted((a, b) => Number(a.state.asked > 0) - Number(b.state.asked > 0) || b.score - a.score || a.lens - b.lens || a.order - b.order);
   const top = worth[0];
   if (top === undefined) {

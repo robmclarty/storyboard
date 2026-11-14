@@ -20,7 +20,8 @@ reads the prose, and a person writes the why.
 ## Status
 
 The first interview runs end to end, from the command line, for a new project: intake's three
-open questions, the frame and intent lenses, a drafted `keyframes.md` played back a chunk at a
+open questions, the frame lens, research on the web into what already does the same thing (on
+the claude CLI only, so far), the intent lens, a drafted `keyframes.md` played back a chunk at a
 time, and an accept that writes it only when `keyframes check --strict` passes. Existing
 projects, the behavior, design and architecture lenses, and `spec.md` come later. Two live
 interviews have run, each redrafting keyframes' own plan from its owner's memory: the first
@@ -47,7 +48,8 @@ the slug is the folder's name unless you give one.
 
 It needs a local model on Ollama, and a frontier model. By default it reaches the frontier model
 through the `claude` command on your Claude login, so it needs no key. It runs `claude` with no
-tools, so the model can only answer and never reads the project:
+tools, so the model can only answer and never reads the project. The one exception is research,
+whose calls get the CLI's `WebSearch` and `WebFetch` and nothing that reads a file:
 
 ```bash
 export STORYBOARD_LOCAL_MODEL=qwen3.6:35b
@@ -72,6 +74,11 @@ storyboard turn
 echo '{"intake-1": "A notes app, for me alone.", "intake-2": "…", "intake-3": "…"}' | storyboard turn
 ```
 
+Once the frame is through, a call stops to say storyboard is about to look on the web for what
+already does this. The next call, with no answers, runs that research, which takes a few minutes,
+and then asks about what it found, each question with its source. On the other providers research
+doesn't run yet, and the interview goes on without it.
+
 When nothing is worth asking, or you pass `--done`, it drafts `keyframes.md` and plays it back a
 chunk at a time. Reply under the chunk's id: a blank reply passes it, and anything else corrects
 it. Corrections are redrafted after the last chunk, and only the chunks that changed come back.
@@ -85,7 +92,7 @@ into `AGENTS.md` or whatever file your agents read, so they read the plan from t
 - **One planner, one loop.** Every turn is one pure step: the brief and an answer go in, an
   updated brief and the next questions come out. The brief lives in files, in
   `.storyboard/<slug>/`, so a session survives a crash and moves between front ends.
-- **Lenses instead of agents.** Frame, intent, behavior, design and architecture are lenses: each
+- **Lenses instead of agents.** Frame, research, intent, behavior, design and architecture are lenses: each
   owns some slots, a question bank and a drafting rubric. The scheduler asks next about the slot
   with the highest impact × uncertainty, and loads that slot's lens.
 - **Broad, then narrow.** Early questions are open. Later ones offer two to four options, with a

@@ -37,6 +37,11 @@ Under `## Slots`, a table lists the slots:
 - **Lands in** is the section of `keyframes.md` it drafts: Intent, Principles, Constraints,
   Decisions, Taste, Questions or Ideas.
 
+A lens research fills adds `source: research` to its frontmatter. Its slots join the board only
+once research finds something that bears on them, and each is asked about only while a finding
+about it is still to be raised. Research runs after the first lens, so a lens it fills can't be
+first.
+
 Under `## When a slot is Clear`, a bullet for each slot, `- **problem**: …`, says what an answer
 must hold for the slot to be Clear. The interpreting model judges each slot against it.
 
@@ -65,18 +70,20 @@ it:
 Every slot needs a question after intake's, since the scheduler may pick any slot to ask about.
 Headings and prose between the questions are for people, and the reader skips them.
 
-## The five lenses
+## The lenses
 
 | Lens | Slots | Lands in |
 | --- | --- | --- |
 | Frame | Problem, who it's for, what someone makes with it, appetite, no-gos, what done looks like, what it isn't, prior art and existing code | Intent prose; no-gos become Constraints |
+| Research | What already does this, and how the person's idea differs from it | Ideas |
 | Intent | Principles, constraints, decisions (options considered, and why), taste, open questions, ideas | `keyframes.md`: P, C, D, T, Q, I |
 | Behavior | Scenarios and features, acceptance criteria, what's out of scope, the check command | `spec.md`, and Scenarios in `keyframes.md` |
 | Design | The feel, references, palette, type, density, voice, and a pick among style tiles | `design/` tokens and tiles, and Taste items |
 | Architecture | The parts, what each is for, how they connect, where each lives | `architecture.md`, and Map items |
 
-Folders appear as the build writes them, in the sketch's build order. Two are here so far:
-[`frame/`](frame/SKILL.md), whose first three questions are intake's, and
-[`intent/`](intent/SKILL.md). Behavior, design and architecture follow in steps 4 to 6. The
+Folders appear as the build writes them, in the sketch's build order. Three are here so far:
+[`frame/`](frame/SKILL.md), whose first three questions are intake's,
+[`research/`](research/SKILL.md), which asks about what research found on the web once the frame
+is through ([its spec](../docs/specs/research_lenses.md)), and [`intent/`](intent/SKILL.md). Behavior, design and architecture follow in steps 4 to 6. The
 design lens sits behind a seam it can leave by: its folder here and its emitter in `src/emit/`,
 and nothing else.

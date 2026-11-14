@@ -20,7 +20,7 @@ describe('the real lenses/ folder', () => {
   let lenses: readonly Lens[] = [];
 
   beforeAll(async () => {
-    lenses = valueOf(await loadLenses(LENSES, ['frame', 'intent']));
+    lenses = valueOf(await loadLenses(LENSES, ['frame', 'research', 'intent']));
   });
 
   /** A lens by its name. */
@@ -32,8 +32,18 @@ describe('the real lenses/ folder', () => {
     return found;
   };
 
-  test('loads frame, then intent', () => {
-    expect(lenses.map((each) => each.name)).toEqual(['frame', 'intent']);
+  test('loads frame, then research, then intent', () => {
+    expect(lenses.map((each) => each.name)).toEqual(['frame', 'research', 'intent']);
+  });
+
+  test('research fills its own lens and no other: one slot, rivals, of impact 2, drafted as an Idea', () => {
+    expect(lenses.map((each) => [each.name, each.found])).toEqual([
+      ['frame', false],
+      ['research', true],
+      ['intent', false],
+    ]);
+    expect(lens('research').slots).toEqual([{ id: 'rivals', lens: 'research', holds: "What already does this, and how the person's idea differs from it", impact: 2, lands: 'ideas', found: true }]);
+    expect(lens('research').questions.map((question) => question.kind)).toEqual(['open', 'menu']);
   });
 
   test("frame's slots draft the Intent, and its no-gos draft Constraints; what someone makes, what it isn't and prior art carry impact 2 (D4 (makes-and-scope))", () => {
@@ -304,6 +314,30 @@ describe('readLens', () => {
   });
 });
 
+describe('a lens research fills', () => {
+  const FOUND = { ...FILES, skill: SKILL.replace('description: "A lens for tests."', 'description: "A lens for tests."\nsource: research') };
+
+  test('marks the lens and each of its slots as filled by research', () => {
+    const lens = valueOf(readLens('tiny', { ...FOUND, questions: QUESTIONS.replace('kind: intake', 'kind: open\n  - recommended: Yes') }));
+    expect(lens.found).toBe(true);
+    expect(lens.slots.every((slot) => slot.found === true)).toBe(true);
+  });
+
+  test('a lens that names no source is filled by the person, and its slots say nothing of research', () => {
+    const lens = valueOf(readLens('tiny', FILES));
+    expect(lens.found).toBe(false);
+    expect(lens.slots.some((slot) => 'found' in slot)).toBe(false);
+  });
+
+  test('refuses a source that is not research, naming the line', () => {
+    expect(readLens('tiny', { ...FILES, skill: SKILL.replace('description: "A lens for tests."', 'description: "A lens for tests."\nsource: memory') })).toEqual({
+      ok: false,
+      line: 1,
+      problem: 'tiny/SKILL.md: its frontmatter says its slots come from "memory", and the only source is research',
+    });
+  });
+});
+
 describe('loadLenses', () => {
   let root = '';
 
@@ -329,6 +363,8 @@ describe('loadLenses', () => {
       rubric: RUBRIC,
     });
     await write('partial', { skill: SKILL.replace('name: tiny', 'name: partial'), questions: null, rubric: RUBRIC });
+    const second = renamed('found', { scope: 'reach', feel: 'tone', 'intake-1': 'found-1', 'scope-size': 'reach-size', 'feel-how': 'tone-how', 'kind: intake': 'kind: open\n  - recommended: Yes' });
+    await write('found', { ...second, skill: second.skill.replace('description: "A lens for tests."', 'description: "A lens for tests."\nsource: research') });
   });
 
   afterAll(async () => {
@@ -359,6 +395,17 @@ describe('loadLenses', () => {
 
   test('refuses a question in two lenses', async () => {
     expect(await loadLenses(root, ['tiny', 'echo'])).toEqual({ ok: false, problem: 'the question "scope-size" is in both the tiny and echo lenses' });
+  });
+
+  test('loads a lens research fills after the first', async () => {
+    expect(valueOf(await loadLenses(root, ['tiny', 'found'])).map((lens) => lens.found)).toEqual([false, true]);
+  });
+
+  test('refuses a lens research fills as the first, since research runs after it', async () => {
+    expect(await loadLenses(root, ['found', 'tiny'])).toEqual({
+      ok: false,
+      problem: "the found lens is filled by research, which runs after the first lens, so it can't be first",
+    });
   });
 
   test("refuses intake questions in any lens but the first", async () => {

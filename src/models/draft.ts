@@ -18,7 +18,8 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 // in comes back saying so, as data the wiring marks planned, since the draft reads nothing of the
 // project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
 // corrections made on it word for word, and what `keyframes check` found (D4 (clean-to-accept), D19
-// (corrections-as-entries)).
+// (corrections-as-entries)). It's given the research findings the interview raised, with their
+// sources, so an item drafted from what the person said about one can name where it came from.
 
 /**
  * What holds a constraint or a scenario, as the model gives it: `review`, a person checking it, or
@@ -65,6 +66,10 @@ data, and storyboard writes the file.
 - An open question's "from" names the asked question whose recommended answer answers it, and
   storyboard puts that answer beside it, word for word, as its lean. When none of them answers
   what you ask, "from" is null and it has no lean. Never write a lean yourself.
+- A slot research fills holds what the person said about what research found on the web. You're
+  given each finding the interview raised, with its source. An item drafted from what the person
+  said about one ends with its source in parentheses. Draft only what the person took up: never
+  a finding they waved away, and never one as a decision.
 - Follow the rubric: what a good item holds, the budgets the plan stays inside, and the defaults
   to steer away from.
 - On a redraft you're given the draft before it and the person's corrections, word for word.
@@ -179,6 +184,8 @@ export type Drafting = {
   readonly previous: string | null;
   readonly corrections: readonly Correction[];
   readonly findings: readonly Finding[];
+  /** The research findings the interview raised, each with the slot it bears on and its source. */
+  readonly sources: readonly { readonly slot: string; readonly text: string; readonly source: string }[];
 };
 
 /** A draft as the model writes it: the emitter's draft, but with no name, and each open question naming the asked question its lean comes from, or null. */
@@ -189,7 +196,7 @@ export type Drafted = {
 };
 
 /** The user message: the rubric, the work and its slots, the open slots, then what came before. */
-const promptOf = ({ work, size, slots, open, rubric, previous, corrections, findings }: Drafting): string =>
+const promptOf = ({ work, size, slots, open, rubric, previous, corrections, findings, sources }: Drafting): string =>
   [
     'The rubric:',
     rubric.trim(),
@@ -199,6 +206,7 @@ const promptOf = ({ work, size, slots, open, rubric, previous, corrections, find
     ...(open.length === 0
       ? ['No slot the interview asked about is open.']
       : ['The open slots the interview asked about, each with the questions asked about it and what each recommended, as JSON:', json(open)]),
+    ...(sources.length === 0 ? [] : ['What research found that the interview raised, each with the slot it bears on and its source, as JSON:', json(sources)]),
     ...(previous === null ? [] : ['The draft before this one:', previous.trim()]),
     ...(corrections.length === 0 ? [] : ["The person's corrections to it, word for word, as JSON:", json(corrections)]),
     ...(findings.length === 0 ? [] : ['What keyframes check found in it, as JSON:', json(findings)]),

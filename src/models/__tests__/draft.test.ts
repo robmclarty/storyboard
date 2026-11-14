@@ -26,6 +26,7 @@ const INPUT: Drafting = {
   previous: null,
   corrections: [],
   findings: [],
+  sources: [],
 };
 
 const DRAFTED: Drafted = {

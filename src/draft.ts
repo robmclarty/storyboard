@@ -58,6 +58,7 @@ const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
     previous: due.previous === null ? null : textOf(due.previous),
     corrections: due.corrections.map(({ chunk, text, items }) => ({ chunk: due.previous?.[chunk] ?? '', text, items })),
     findings: [],
+    sources: brief.findings.filter((finding) => finding.raised).map(({ slot, text, source }) => ({ slot, text, source })),
   };
 };
 

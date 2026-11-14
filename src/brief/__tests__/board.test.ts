@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { readLog, replay, writeEntry, type Brief, type Entry, type Question } from '../index.js';
+import { readLog, replay, writeEntry, type Brief, type Entry, type Finding, type Question, type Slot } from '../index.js';
 import { AT, SESSION, SLOTS } from './fixture.js';
 
 /** The brief a log replays into; a log that won't replay fails the test. */
@@ -156,5 +156,70 @@ describe('replay refuses an entry the brief so far rules out, naming its line', 
   test('two slots with one id are refused before any entry', () => {
     const read = replay([...SLOTS, { ...SLOTS[0]!, lens: 'intent' }], []);
     expect(read).toEqual({ ok: false, problem: 'two slots are called "problem"' });
+  });
+});
+
+/** A researched entry with these findings. */
+const researched = (...findings: Finding[]): Entry => ({ kind: 'researched', call: 1, at: AT, findings, notes: [] });
+
+/** An asked entry of one question about `slots`, raising `findings`. */
+const raising = (id: string, findings: readonly string[], slots: readonly string[] = ['rivals']): Entry => ({
+  kind: 'asked',
+  call: 1,
+  at: AT,
+  questions: [{ id, slots, text: `${id}?`, options: [], recommended: 'Yes.', findings }],
+});
+
+/** The ids of the slots on a brief's board, in order. */
+const ids = (of: Brief): readonly string[] => of.slots.map((state) => state.slot.id);
+
+describe('replay, with a lens research fills', () => {
+  const RIVALS: Slot = { id: 'rivals', lens: 'research', holds: 'What already does this', impact: 2, lands: 'ideas', found: true };
+  const WITH = [...SLOTS.slice(0, 3), RIVALS, ...SLOTS.slice(3)];
+  const FINDING: Finding = { id: 'competitive-1', slot: 'rivals', text: 'Spec Kit asks before it plans.', source: 'https://github.com/github/spec-kit' };
+  const read = (entries: readonly Entry[]): Brief => {
+    const replayed = replay(WITH, entries);
+    if (!replayed.ok) {
+      throw new Error(replayed.problem);
+    }
+    return replayed.value;
+  };
+
+  test('before research, a slot research fills is off the board, and research has not run', () => {
+    const before = read([]);
+    expect(ids(before)).not.toContain('rivals');
+    expect(before.researched).toBe(false);
+    expect(before.findings).toEqual([]);
+  });
+
+  test('research that finds nothing for a slot leaves it off the board', () => {
+    const after = read([researched()]);
+    expect(after.researched).toBe(true);
+    expect(ids(after)).not.toContain('rivals');
+  });
+
+  test('a finding puts its slot on the board, in the order the slots were given, its finding not yet raised', () => {
+    const after = read([researched(FINDING)]);
+    expect(ids(after)).toEqual(['problem', 'audience', 'no-gos', 'rivals', 'principles', 'decisions']);
+    expect(after.findings).toEqual([{ ...FINDING, raised: false }]);
+  });
+
+  test('a question that raises a finding marks it raised', () => {
+    expect(read([researched(FINDING), raising('r1', ['competitive-1'])]).findings).toEqual([{ ...FINDING, raised: true }]);
+  });
+
+  test.each([
+    ['research run twice', [researched(), researched()], 2, 'research ran before, and it runs once'],
+    ['a finding about a slot research does not fill', [researched({ ...FINDING, slot: 'problem' })], 1, 'the finding "competitive-1" bears on the slot "problem", which research doesn\'t fill'],
+    ['a question raising a finding research never found', [researched(FINDING), raising('r1', ['competitive-9'])], 2, 'the question "r1" raises the finding "competitive-9", which research never found'],
+    ['a finding raised twice', [researched(FINDING), raising('r1', ['competitive-1']), raising('r2', ['competitive-1'])], 3, 'the question "r2" raises the finding "competitive-1", which was raised before'],
+    [
+      'a finding raised by a question about another slot',
+      [researched(FINDING), raising('r1', ['competitive-1'], ['problem'])],
+      2,
+      'the question "r1" raises the finding "competitive-1", which bears on "rivals", a slot it doesn\'t ask about',
+    ],
+  ] as const)('refuses %s, naming its line', (_name, entries, line, problem) => {
+    expect(replay(WITH, entries)).toEqual({ ok: false, line, problem });
   });
 });

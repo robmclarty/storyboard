@@ -107,7 +107,7 @@ describe('a whole interview through storyboard turn', () => {
     expect(accepted).toEqual({ code: 0, shown: { kind: 'accepted', path: join(project, 'keyframes.md'), snippet: AGENT_SNIPPET } });
     expect(await check(project)).toMatchObject({ kind: 'checked', exit: 0 });
 
-    const slots = valueOf(await loadLenses(LENSES, ['frame', 'intent'])).flatMap((lens) => lens.slots);
+    const slots = valueOf(await loadLenses(LENSES, ['frame', 'research', 'intent'])).flatMap((lens) => lens.slots);
     const entries = valueOf(readLog(await readFile(join(project, '.storyboard', 'notes', 'answers.jsonl'), 'utf8')));
     expect(await readFile(join(project, '.storyboard', 'notes', 'brief.md'), 'utf8')).toBe(renderBrief(valueOf(replay(slots, entries))));
     expect(valueOf(resume(slots, entries)).next).toEqual({ kind: 'accepted' });

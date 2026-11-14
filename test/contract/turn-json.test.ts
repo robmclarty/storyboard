@@ -189,6 +189,6 @@ describe('storyboard turn --json, as the skill reads it', () => {
 
   test('exit codes: 0 for a turn that ran, 1 for a refused accept, 2 for a turn that cannot go on', () => {
     const codes = new Map(seen.map(({ code, shown }) => [String(shown['kind']), code]));
-    expect(Object.fromEntries(codes)).toEqual({ questions: 0, chunk: 0, accept: 0, accepted: 0, 'no-planner': 0, refused: 1, error: 2 });
+    expect(Object.fromEntries(codes)).toEqual({ questions: 0, research: 0, chunk: 0, accept: 0, accepted: 0, 'no-planner': 0, refused: 1, error: 2 });
   });
 });

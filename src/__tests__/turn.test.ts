@@ -73,7 +73,7 @@ const INTAKE: readonly Event[] = [
 ];
 
 /** The next steps where a call hands back: each waits on the person, or ends the session. */
-const HANDS_BACK: readonly Next['kind'][] = ['answer', 'play', 'accept', 'accepted', 'no-planner'];
+const HANDS_BACK: readonly Next['kind'][] = ['answer', 'play', 'accept', 'accepted', 'no-planner', 'research'];
 
 /**
  * The stamp the flow will give the next event: the first call starts the session, a new call starts
@@ -466,5 +466,57 @@ describe('the call that wrote each entry', () => {
       problem: 'the entry is from call 3, which skips call 2',
     });
     expect(resume(SLOTS, [{ ...first!, call: 2 }])).toMatchObject({ ok: false, line: 1, problem: 'the entry is from call 2, which skips call 1' });
+  });
+});
+
+describe('research', () => {
+  const RIVALS: Slot = { ...lens('research', [{ id: 'rivals', holds: 'What already does this', impact: '2', lands: 'Ideas' }])[0]!, found: true };
+  const WITH: readonly Slot[] = [...SLOTS.slice(0, 4), RIVALS, ...SLOTS.slice(4)];
+  /** Intake, then a frame round that leaves every frame slot asked about and Clear. */
+  const FRAME: readonly Event[] = [
+    ...INTAKE,
+    asked(question('problem-4', ['problem'], [], 'Lost words.'), question('appetite-4', ['appetite'], [], 'A month.')),
+    answered({ 'problem-4': 'Yes.', 'appetite-4': 'Yes.' }, clear('problem', 'Plans lose what was said.'), clear('appetite', 'A month.')),
+  ];
+  const FINDING = { id: 'competitive-1', slot: 'rivals', text: 'Spec Kit asks first.', source: 'https://github.com/github/spec-kit' };
+  const researched = (...findings: (typeof FINDING)[]): Event => ({ kind: 'researched', findings, notes: [] });
+
+  test('comes due once the frame is through, and not before', () => {
+    const { nexts } = run(FRAME, WITH);
+    expect(nexts.at(-2)).toEqual({ kind: 'answer', questions: expect.any(Array) as unknown });
+    expect(nexts.at(-1)).toEqual({ kind: 'research' });
+    expect(nexts.slice(0, -1)).not.toContainEqual({ kind: 'research' });
+  });
+
+  test('never comes due for lenses research fills none of', () => {
+    expect(run(FRAME).nexts).not.toContainEqual({ kind: 'research' });
+  });
+
+  test('with a finding, the next round asks the research lens about it', () => {
+    expect(run([...FRAME, researched(FINDING)], WITH).nexts.at(-1)).toEqual({ kind: 'ask', lens: 'research', slots: ['rivals'] });
+  });
+
+  test('with no findings, the interview goes on to the intent lens', () => {
+    expect(run([...FRAME, researched()], WITH).nexts.at(-1)).toMatchObject({ kind: 'ask', lens: 'intent' });
+  });
+
+  test('"done" at the research step skips it and drafts', () => {
+    expect(run([...FRAME, { kind: 'done' }], WITH).nexts.at(-1)).toMatchObject({ kind: 'draft' });
+  });
+
+  test("can't come before it's due, or twice", () => {
+    const { session } = run(INTAKE, WITH);
+    const early = turn(session, researched(), stampFor(session));
+    expect(early.ok ? undefined : early.problem).toBe('"researched" can\'t come now: the session is waiting for the next round\'s questions');
+    const after = run([...FRAME, researched()], WITH).session;
+    const twice = turn(after, researched(), stampFor(after));
+    expect(twice.ok ? undefined : twice.problem).toContain('"researched" can\'t come now');
+  });
+
+  test('a session resumed after research reads its findings back, and asks about them', () => {
+    const { entries } = run([...FRAME, researched(FINDING)], WITH);
+    const read = resume(WITH, entries);
+    expect(read.ok && read.value.brief.findings).toEqual([{ ...FINDING, raised: false }]);
+    expect(read.ok && read.value.next).toEqual({ kind: 'ask', lens: 'research', slots: ['rivals'] });
   });
 });

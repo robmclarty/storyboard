@@ -1,4 +1,4 @@
-import type { Brief, SlotState } from './board.js';
+import type { Brief, FindingState, SlotState } from './board.js';
 import type { Status } from './log.js';
 
 // `brief.md` is for a person to read. It's rendered from the board on every turn and never read
@@ -38,7 +38,19 @@ const slotLines = ({ slot, status, value, asked: count, recommended }: SlotState
   ...(recommended === null ? [] : ['', `Recommended: ${recommended}`]),
 ];
 
-/** Renders the brief as `brief.md`: intake's read of the work, then each lens's slots in order. */
+/** A finding as a list item: its id, the slot it bears on, whether it's been asked about, what it is and its source. */
+const findingLine = ({ id, slot, text, source, raised }: FindingState): string =>
+  item(`${id}, on ${slot}, ${raised ? 'asked about' : 'not asked about yet'}: ${text} (${source})`);
+
+/** What research found, once it has run: each finding, or that it found nothing. */
+const researchLines = ({ researched, findings }: Brief): readonly string[] => {
+  if (!researched) {
+    return [];
+  }
+  return ['', '## What research found', '', ...(findings.length === 0 ? ['Nothing worth asking about.'] : findings.map(findingLine))];
+};
+
+/** Renders the brief as `brief.md`: intake's read of the work, each lens's slots in order, then what research found. */
 export const renderBrief = (brief: Brief): string => {
   const work =
     brief.work === null || brief.size === null
@@ -54,6 +66,7 @@ export const renderBrief = (brief: Brief): string => {
       `## ${capital(lens)}`,
       ...brief.slots.filter((state) => state.slot.lens === lens).flatMap(slotLines),
     ]),
+    ...researchLines(brief),
   ];
   return `${lines.join('\n')}\n`;
 };

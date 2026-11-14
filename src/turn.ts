@@ -18,6 +18,7 @@ export type Event =
   | Omit<Of<'asked'>, keyof Stamp>
   | Omit<Of<'answered'>, keyof Stamp>
   | Omit<Of<'classified'>, keyof Stamp>
+  | Omit<Of<'researched'>, keyof Stamp>
   | Omit<Of<'done'>, keyof Stamp>
   | Omit<Of<'drafted'>, keyof Stamp>
   | Omit<Of<'passed'>, keyof Stamp | 'chunk'>
@@ -35,6 +36,8 @@ export type Next =
   | { readonly kind: 'answer'; readonly questions: readonly Question[] }
   /** Read the work's kind and size from intake's answers. */
   | { readonly kind: 'classify' }
+  /** Look outward, once, for what bears on the slots research fills: the frame is through. */
+  | { readonly kind: 'research' }
   /** Phrase one question for each of these slots, or fewer: the scheduler's next round. */
   | { readonly kind: 'ask'; readonly lens: string; readonly slots: readonly string[] }
   /**
@@ -142,6 +145,19 @@ const playback = (draft: Draft, brief: Brief, pacing: Pacing): Next => {
     : { kind: 'draft', open: openOf(brief, pacing), previous: draft.chunks, corrections: draft.corrections };
 };
 
+/**
+ * Whether research is due: it hasn't run, the person hasn't said done, a lens research fills is
+ * on the map, and the scheduler has moved past the lenses before it, so the frame is through.
+ */
+const researchDue = (slots: readonly Slot[], brief: Brief, phase: Phase, next: ReturnType<typeof schedule>): boolean => {
+  const lenses = [...new Set(slots.map((slot) => slot.lens))];
+  const found = slots.find((slot) => slot.found === true);
+  if (phase.done || brief.researched || found === undefined) {
+    return false;
+  }
+  return next.kind === 'draft' || lenses.indexOf(next.lens) >= lenses.indexOf(found.lens);
+};
+
 /** What comes next, from the brief and the phase. */
 const decide = (slots: readonly Slot[], brief: Brief, phase: Phase, pacing: Pacing): Next => {
   if (phase.accepted) {
@@ -163,6 +179,9 @@ const decide = (slots: readonly Slot[], brief: Brief, phase: Phase, pacing: Paci
     return { kind: 'no-planner' };
   }
   const next = schedule(brief, { done: phase.done, ...pacing });
+  if (researchDue(slots, brief, phase, next)) {
+    return { kind: 'research' };
+  }
   return next.kind === 'ask' ? next : { kind: 'draft', open: next.open, previous: null, corrections: [] };
 };
 
@@ -171,7 +190,8 @@ const WHEN: { readonly [K in Event['kind']]: readonly Next['kind'][] } = {
   asked: ['intake', 'ask'],
   answered: ['answer'],
   classified: ['classify'],
-  done: ['answer', 'ask'],
+  researched: ['research'],
+  done: ['answer', 'ask', 'research'],
   drafted: ['draft'],
   passed: ['play'],
   corrected: ['play', 'accept'],
@@ -183,6 +203,7 @@ const AWAITING: { readonly [K in Next['kind']]: string } = {
   intake: "intake's questions",
   answer: "the person's answers",
   classify: "intake's read of the work",
+  research: 'research into what already exists',
   ask: "the next round's questions",
   draft: 'a draft',
   play: 'a pass or a correction on the chunk being played',

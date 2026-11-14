@@ -99,7 +99,7 @@ describe('the engine', () => {
     'opens and closes on $provider without reaching a model',
     async (frontier) => {
       const models = openModels({ local: LOCAL_SETTINGS, frontier });
-      expect(Object.keys(models).toSorted()).toEqual(['classify', 'dispose', 'draft', 'interpret', 'phrase']);
+      expect(Object.keys(models).toSorted()).toEqual(['classify', 'dispose', 'draft', 'interpret', 'phrase', 'research']);
       await models.dispose();
       await models.dispose();
     },
@@ -120,9 +120,9 @@ describe('the engine', () => {
     const models: Models = modelsOn(stub.engine, { local: LOCAL, frontier: { provider, model: FRONTIER } });
     valueOf(await models.classify([]));
     valueOf(await models.interpret({ slots: [SLOT], said: [] }));
-    valueOf(await models.phrase({ round: ['problem'], slots: [SLOT], bank: [], asked: [] }));
+    valueOf(await models.phrase({ round: ['problem'], slots: [SLOT], bank: [], asked: [], findings: [] }));
     valueOf(
-      await models.draft({ work: null, size: null, slots: [], open: [], rubric: 'Rubric.', previous: null, corrections: [], findings: [] }),
+      await models.draft({ work: null, size: null, slots: [], open: [], rubric: 'Rubric.', previous: null, corrections: [], findings: [], sources: [] }),
     );
     expect(stub.seen.map(({ name, provider: reached, model }) => [name, reached, model])).toEqual([
       ['classify', 'ollama', LOCAL],

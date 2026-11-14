@@ -90,4 +90,29 @@ describe('renderBrief', () => {
     expect(read.ok && renderBrief(brief(read.value))).toBe(once);
     expect(renderBrief(brief(structuredClone(SESSION)))).toBe(once);
   });
+
+  test('once research has run, the brief ends with what it found, or says it found nothing', () => {
+    const empty: Brief = { ...brief([]), researched: true };
+    expect(renderBrief(empty).endsWith('## What research found\n\nNothing worth asking about.\n')).toBe(true);
+    const found: Brief = {
+      ...empty,
+      findings: [
+        { id: 'competitive-1', slot: 'rivals', text: 'Spec Kit asks first.', source: 'https://github.com/github/spec-kit', raised: true },
+        { id: 'competitive-2', slot: 'rivals', text: 'OpenSpec keeps specs in the repo.', source: 'https://github.com/Fission-AI/OpenSpec', raised: false },
+      ],
+    };
+    expect(renderBrief(found).endsWith(
+      [
+        '## What research found',
+        '',
+        '- competitive-1, on rivals, asked about: Spec Kit asks first. (https://github.com/github/spec-kit)',
+        '- competitive-2, on rivals, not asked about yet: OpenSpec keeps specs in the repo. (https://github.com/Fission-AI/OpenSpec)',
+        '',
+      ].join('\n'),
+    )).toBe(true);
+  });
+
+  test('before research has run, the brief says nothing of it', () => {
+    expect(renderBrief(brief(SESSION))).not.toContain('research');
+  });
 });

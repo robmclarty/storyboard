@@ -58,6 +58,8 @@ const brief = (rows: readonly Row[], { intake = [] }: { readonly intake?: readon
     questions,
     work: null,
     size: null,
+    findings: [],
+    researched: false,
   };
 };
 
@@ -448,5 +450,39 @@ describe('schedule over a whole session', () => {
       ['intent', ['questions', 'ideas']],
     ]);
     expect(open).toEqual([]);
+  });
+});
+
+/** A finding about the rivals slot, raised or not. */
+const finding = (id: string, raised: boolean) => ({ id, slot: 'rivals', text: `What ${id} found.`, source: 'https://a.example/', raised });
+
+describe('a slot research fills', () => {
+  const rivals: Slot = { ...slot('research', 'rivals', '2', 'Ideas'), found: true };
+  /** The frame through, the rivals slot Partial after one question, and the intent lens never asked. */
+  const of = (raised: readonly boolean[]): Brief => {
+    const base = brief([
+      ['frame', 'problem', '3', 'clear', 1],
+      ['intent', 'principles', '2', 'missing'],
+    ]);
+    const [problem, principles] = base.slots;
+    return {
+      ...base,
+      slots: [problem!, { slot: rivals, status: 'partial', value: ['Mine has no sync.'], asked: 1, recommended: 'Yes.' }, principles!],
+      findings: raised.map((each, index) => finding(`competitive-${index + 1}`, each)),
+      researched: true,
+    };
+  };
+
+  test('is asked about again while a finding about it is still to be raised, once the never-asked slots are', () => {
+    expect(next(of([true, false]), { pacing: ROOMY })).toEqual(ask('intent', 'principles'));
+    const intentAsked: Brief = { ...of([true, false]), slots: of([true, false]).slots.map((state) => (state.slot.id === 'principles' ? { ...state, status: 'clear', value: ['Simple.'], asked: 1 } : state)) };
+    expect(next(intentAsked, { pacing: ROOMY })).toEqual(ask('research', 'rivals'));
+  });
+
+  test('is never asked again once every finding about it is raised, however open it is', () => {
+    const spent: Brief = { ...of([true, true]), slots: of([true, true]).slots.map((state) => (state.slot.id === 'principles' ? { ...state, status: 'clear', value: ['Simple.'], asked: 1 } : state)) };
+    const drafted = next(spent, { pacing: ROOMY });
+    expect(drafted.kind).toBe('draft');
+    expect(drafted.kind === 'draft' && drafted.open.map((open) => open.slot.id)).toEqual(['rivals']);
   });
 });

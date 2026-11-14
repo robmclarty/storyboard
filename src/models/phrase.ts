@@ -10,7 +10,9 @@ import { viewOf, type SlotView } from './inputs.js';
 // the person has said (D1 (interpreted-answers)). Every question after intake's recommends an
 // answer, and a menu offers two to four options (C8 (broad-then-narrow)); the front end adds
 // "something else" itself. A question about decisions names a concrete fork the work faces, drawn
-// from the brief, and offers its sides (D6 (concrete-forks)).
+// from the brief, and offers its sides (D6 (concrete-forks)). A question about a slot research
+// fills raises one finding, the most useful one not yet raised, and names it, so the core can hold
+// every finding to being raised once.
 
 const SYSTEM = `storyboard/phrase
 
@@ -36,14 +38,26 @@ question when a single question asks both naturally.
   the options, each a whole answer, with one option to leave it open, and recommend the side the
   brief leans to, or leaving it open when it leans nowhere. Never ask what has been decided: name
   the fork.
+- When a slot of the round has findings, research found them on the web, and its question is
+  about one of them: the one that would most change the plan. Say what was found, by its name,
+  and ask how it bears on the person's work. Give the finding's id in "findings". Never put its
+  URL in the question: storyboard adds the source itself. A question about a slot with no
+  findings raises none.
 - A question asks one thing, in one sentence, with nothing before it.
 
 Reply with only the JSON object.`;
 
-/** A question as the phrase step writes it: the round's slots it asks about, and how it asks. */
-const question = (slots: readonly string[]) =>
+/** The schema for the findings a question raises: the ids of the findings given, or none when none were. */
+const raising = (ids: readonly string[]) =>
+  (ids.length === 0 ? z.array(z.string()).max(0) : z.array(z.enum(ids)))
+    .default([])
+    .describe("The ids of the findings it's about: one when it asks about a slot with findings, and none otherwise.");
+
+/** A question as the phrase step writes it: the round's slots it asks about, how it asks, and the findings it raises. */
+const question = (slots: readonly string[], findings: readonly string[]) =>
   z.object({
     slots: z.array(z.enum(slots)).min(1).describe('The slots it asks about, from this round.'),
+    findings: raising(findings),
     kind: z.enum(['open', 'menu']).describe("The kind of the bank question it's adapted from."),
     text: z.string().regex(/\S/).describe('The question, in one sentence.'),
     options: z.array(z.string().regex(/\S/)).max(4).describe('Two to four for a menu, and none for an open question.'),
@@ -61,12 +75,37 @@ const kindProblem = ({ kind, options, recommended }: z.infer<ReturnType<typeof q
   return options.includes(recommended) ? undefined : `recommends "${recommended}", which isn't one of its options`;
 };
 
-/** The schema for a round about the slots `slots`: one to four questions, none asking about a slot twice. */
-const roundFor = (slots: readonly string[]) =>
+/** Why a round's questions don't raise their findings as they should: one each about a slot with findings, on its own slots, never twice. */
+const raisingProblem = (questions: readonly z.infer<ReturnType<typeof question>>[], findings: readonly FindingView[]): string | undefined => {
+  const raised = questions.flatMap((each) => each.findings);
+  const twice = raised.find((id, index) => raised.indexOf(id) !== index);
+  if (twice !== undefined) {
+    return `two questions raise the finding "${twice}", and a finding is raised once`;
+  }
+  for (const each of questions) {
+    const about = findings.filter((finding) => each.slots.includes(finding.slot));
+    const stray = each.findings.find((id) => !about.some((finding) => finding.id === id));
+    if (stray !== undefined) {
+      return `the question "${each.text}" raises the finding "${stray}", which bears on none of its slots`;
+    }
+    if (about.length > 0 && each.findings.length !== 1) {
+      return `the question "${each.text}" asks about a slot with findings, and raises ${each.findings.length} of them, where it raises one`;
+    }
+  }
+  return undefined;
+};
+
+/** The schema for a round about the slots `slots`, with `findings` to raise: one to four questions, none asking about a slot twice. */
+const roundFor = (slots: readonly string[], findings: readonly FindingView[]) =>
   z
     .object({
       questions: z
-        .array(question(slots))
+        .array(
+          question(
+            slots,
+            findings.map((finding) => finding.id),
+          ),
+        )
         .min(1)
         .max(Math.min(4, Math.max(1, slots.length)))
         .describe("The round's questions, one for each slot or fewer."),
@@ -83,7 +122,14 @@ const roundFor = (slots: readonly string[]) =>
       if (twice !== undefined) {
         context.addIssue({ code: 'custom', path: ['questions'], message: `two questions ask about "${twice}", and a round asks one question a slot` });
       }
+      const problem = raisingProblem(questions, findings);
+      if (problem !== undefined) {
+        context.addIssue({ code: 'custom', path: ['questions'], message: problem });
+      }
     });
+
+/** A research finding not yet raised, as `phrase` is given it. */
+export type FindingView = { readonly id: string; readonly slot: string; readonly text: string; readonly source: string };
 
 /** A question in a lens's bank, as `phrase` is given it. */
 export type BankQuestion = {
@@ -105,13 +151,19 @@ export type Phrasing = {
   readonly bank: readonly BankQuestion[];
   /** Every question asked so far, as it was phrased. */
   readonly asked: readonly string[];
+  /** The findings about the round's slots not yet raised, and none for a round about slots research doesn't fill. */
+  readonly findings: readonly FindingView[];
 };
 
 /** A question as `phrase` writes it, which the wiring gives an id before it's asked. */
-export type Phrased = Omit<Question, 'id' | 'recommended'> & { readonly recommended: string };
+export type Phrased = Omit<Question, 'id' | 'recommended' | 'findings'> & {
+  readonly recommended: string;
+  /** The findings it raises, by id, and none for a question about a slot research doesn't fill. */
+  readonly findings: readonly string[];
+};
 
 /** The user message: the round, its bank questions, the brief and what's been asked. */
-const promptOf = ({ round, slots, bank, asked }: Phrasing): string =>
+const promptOf = ({ round, slots, bank, asked, findings }: Phrasing): string =>
   [
     `This round asks about these slots, in this order: ${round.join(', ')}.`,
     "The bank's questions about them, as JSON:",
@@ -120,12 +172,15 @@ const promptOf = ({ round, slots, bank, asked }: Phrasing): string =>
     json(slots.map(viewOf)),
     'The questions already asked, as JSON:',
     json(asked),
+    ...(findings.length === 0 ? [] : ['What research found about the round\'s slots, not yet raised, as JSON:', json(findings)]),
   ].join('\n\n');
 
 /** The `phrase` call, on the frontier model `reach` names. */
 export const phraseOn =
   (engine: Engine, reach: Reach) =>
   async (input: Phrasing): Promise<Read<readonly Phrased[]>> => {
-    const read = await ask({ engine, ...reach, id: 'phrase', system: SYSTEM, schema: roundFor(input.round) }, promptOf(input));
-    return read.ok ? { ok: true, value: read.value.questions.map(({ slots, text, options, recommended }) => ({ slots, text, options, recommended })) } : read;
+    const read = await ask({ engine, ...reach, id: 'phrase', system: SYSTEM, schema: roundFor(input.round, input.findings) }, promptOf(input));
+    return read.ok
+      ? { ok: true, value: read.value.questions.map(({ slots, text, options, recommended, findings }) => ({ slots, text, options, recommended, findings })) }
+      : read;
   };

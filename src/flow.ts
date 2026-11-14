@@ -5,7 +5,8 @@ import { acceptPlan, draftPlan } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
 import { AGENT_SNIPPET } from './keyframes.js';
 import { LENSES, loadLenses, type Lens } from './lens.js';
-import type { Models, Said, SlotView } from './models/index.js';
+import type { Models, Phrased, Said, SlotView } from './models/index.js';
+import { research, RESEARCHING } from './research.js';
 import { PACING } from './scheduler.js';
 import { openStore, type Store } from './store.js';
 import { resume, turn, type Event, type Next, type Session } from './turn.js';
@@ -19,10 +20,11 @@ import { resume, turn, type Event, type Next, type Session } from './turn.js';
 // core takes it, so every answer and its reading are on disk before the next model call can fail,
 // and `brief.md` is rendered from the session at the end (D11 (log-is-truth)). Only an accept writes
 // outside the session's folder (C4 (write-on-accept)). The models come in as an argument, so a test
-// hands the flow a fake (D9 (models-injected)).
+// hands the flow a fake (D9 (models-injected)). Research takes minutes, so when it comes due the
+// call stops and says so, and the next call runs it.
 
-/** The lenses this goal asks with, in the order the scheduler breaks ties in (D6 (frame-and-intent)). */
-const ORDER = ['frame', 'intent'];
+/** The lenses this goal asks with, in the order the scheduler breaks ties in (D6 (frame-and-intent)), research's between. */
+const ORDER = ['frame', 'research', 'intent'];
 
 /** What one call needs from outside: the models, and the clock. */
 export type Deps = {
@@ -63,7 +65,9 @@ export type Shown =
   /** The accept was refused, and why. Nothing was written. */
   | { readonly kind: 'refused'; readonly problem: string }
   /** The session is over: the work is too small to need a plan. */
-  | { readonly kind: 'no-planner'; readonly message: string; readonly work: Brief['work']; readonly size: Brief['size'] };
+  | { readonly kind: 'no-planner'; readonly message: string; readonly work: Brief['work']; readonly size: Brief['size'] }
+  /** Research is due, and takes minutes: the next call, with no answers, runs it. */
+  | { readonly kind: 'research'; readonly message: string };
 
 /** What a call works with: the models, the session's store, the lenses, the request and the call's stamp. */
 type Context = {
@@ -72,6 +76,8 @@ type Context = {
   readonly lenses: readonly Lens[];
   readonly request: Request;
   readonly stamp: Stamp;
+  /** Whether the call began with research due, so it runs research rather than stopping to say it's coming. */
+  readonly researchNow: boolean;
 };
 
 /** Where a call got to, and what it shows, or why it stopped short. */
@@ -181,6 +187,17 @@ const hear = async (context: Context, session: Session): Promise<Read<Session>> 
   return answer(context, session, next.questions, given);
 };
 
+/** A phrased question as it's asked: its id, and the source of each finding it raises after its text, so the person can look. */
+const askedOf = (context: Context, brief: Brief, lens: string, { findings, text, ...question }: Phrased): Question => {
+  const sources = brief.findings.filter((finding) => findings.includes(finding.id)).map((finding) => finding.source);
+  return {
+    id: `${question.slots[0] ?? lens}-${context.stamp.call}`,
+    ...question,
+    text: sources.length === 0 ? text : `${text} (source: ${sources.join(', ')})`,
+    ...(findings.length === 0 ? {} : { findings }),
+  };
+};
+
 /** Phrases the scheduler's round from its lens's bank, each question's id its first slot and the call. */
 const phrase = async (context: Context, session: Session, next: Extract<Next, { kind: 'ask' }>): Promise<Read<Event>> => {
   const lens = context.lenses.find((each) => each.name === next.lens);
@@ -190,12 +207,14 @@ const phrase = async (context: Context, session: Session, next: Extract<Next, { 
     slots: viewsOf(context, session.brief),
     bank,
     asked: session.brief.questions.map((question) => question.text),
+    findings: session.brief.findings
+      .filter((finding) => !finding.raised && next.slots.includes(finding.slot))
+      .map(({ id, slot, text, source }) => ({ id, slot, text, source })),
   });
   if (!phrased.ok) {
     return phrased;
   }
-  const questions = phrased.value.map((question) => ({ id: `${question.slots[0] ?? next.lens}-${context.stamp.call}`, ...question }));
-  return { ok: true, value: { kind: 'asked', questions } };
+  return { ok: true, value: { kind: 'asked', questions: phrased.value.map((question) => askedOf(context, session.brief, next.lens, question)) } };
 };
 
 /** The event a model makes for what comes next, or null when it's the person's turn. */
@@ -210,6 +229,13 @@ const eventFor = async (context: Context, session: Session): Promise<Read<Event>
       return classifyIntake(context.models, session.entries);
     case 'ask':
       return phrase(context, session, next);
+    case 'research':
+      return context.researchNow
+        ? {
+            ok: true,
+            value: await research(context.models, context.stamp.at.slice(0, 10), viewsOf(context, session.brief), session.slots.filter((slot) => slot.found === true)),
+          }
+        : null;
     case 'draft':
       return draftPlan({ models: context.models, store: context.store, name: context.request.slug, lenses: context.lenses }, session.brief, next);
     default:
@@ -219,8 +245,8 @@ const eventFor = async (context: Context, session: Session): Promise<Read<Event>
 
 const DONE: Read<Event> = { ok: true, value: { kind: 'done' } };
 
-/** Whether "done" can come now: at a round waiting for answers, or one about to be phrased. */
-const doneNow = (session: Session): boolean => session.next.kind === 'answer' || session.next.kind === 'ask';
+/** Whether "done" can come now: at a round waiting for answers, one about to be phrased, or research about to run. */
+const doneNow = (session: Session): boolean => ['answer', 'ask', 'research'].includes(session.next.kind);
 
 /** Carries the session on until it's the person's turn, taking "done" at the first point it can come. */
 const carry = async (context: Context, start: Session): Promise<Read<Session>> => {
@@ -259,6 +285,8 @@ const shownOf = (context: Context, session: Session): Read<Shown> => {
       return { ok: true, value: { kind: 'accepted', path: join(context.request.project, 'keyframes.md'), snippet: AGENT_SNIPPET } };
     case 'no-planner':
       return { ok: true, value: { kind: 'no-planner', message: NO_PLANNER, work: brief.work, size: brief.size } };
+    case 'research':
+      return { ok: true, value: { kind: 'research', message: RESEARCHING } };
     default:
       return refused(`the session stopped while waiting for ${next.kind}`);
   }
@@ -326,7 +354,14 @@ export const runTurn = async ({ models, now }: Deps, request: Request): Promise<
   if (!resumed.ok) {
     return fromFile('answers.jsonl', resumed);
   }
-  const context: Context = { models, store: store.value, lenses: lenses.value, request, stamp: { call: resumed.value.call + 1, at: now() } };
+  const context: Context = {
+    models,
+    store: store.value,
+    lenses: lenses.value,
+    request,
+    stamp: { call: resumed.value.call + 1, at: now() },
+    researchNow: resumed.value.next.kind === 'research',
+  };
   const { session, result } = await drive(context, resumed.value);
   if (session.entries.length === 0) {
     return result;

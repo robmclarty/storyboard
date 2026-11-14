@@ -90,12 +90,13 @@ describe('from the last asking round to an accepted keyframes.md', () => {
 
   beforeAll(async () => {
     await s.open();
-    // Intake, the frame's follow-up round, then the intent lens's two: the last asking round.
+    // Intake, the frame's follow-up round, research that finds nothing, then the intent lens's two: the last asking round.
     let shown = shownAs('questions', await s.call(models));
     shown = shownAs('questions', await s.call(models, { answers: INTAKE }));
+    shownAs('research', await s.call(models, { answers: answersTo(shown) }));
+    shown = shownAs('questions', await s.call(models));
     shown = shownAs('questions', await s.call(models, { answers: answersTo(shown) }));
-    shown = shownAs('questions', await s.call(models, { answers: answersTo(shown) }));
-    expect(shown.questions.map((question) => question.id)).toEqual(['questions-4', 'ideas-4']);
+    expect(shown.questions.map((question) => question.id)).toEqual(['questions-5', 'ideas-5']);
     // Answering them leaves nothing worth asking, so the same call drafts and plays the first chunk.
     let chunk = shownAs('chunk', await s.call(models, { answers: answersTo(shown) }));
     firstDraft = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? entry.chunks : []));

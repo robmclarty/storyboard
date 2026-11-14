@@ -77,6 +77,7 @@ describe('the rings: fallow.toml zones, scanned on a real tree', () => {
       "import { call } from './models/index.js';\nimport { save } from './store/index.js';\nexport const flow = [call, save];\n",
       [],
     ],
+    ['src/research.ts', "import { call } from './models/index.js';\nexport const research = call;\n", []],
     ['src/acp/serve.ts', "import { flow } from '../flow.js';\nexport const serve = flow;\n", []],
     // Off the map. The map is of src/, so the bin and the root's tool configs are outside it.
     ['src/stray.ts', leaf('stray'), ['coverage']],

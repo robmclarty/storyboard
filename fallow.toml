@@ -66,8 +66,8 @@ patterns = ["src/keyframes.ts", "src/keyframes/**"]
 [[boundaries.zones]]
 name = "wiring"
 patterns = [
-  "src/{intake,lens,draft,flow}.ts",
-  "src/{intake,lens,draft,flow}/**",
+  "src/{intake,lens,draft,research,flow}.ts",
+  "src/{intake,lens,draft,research,flow}/**",
 ]
 
 # Shells: the front ends and the package's public surface. Thin by design.

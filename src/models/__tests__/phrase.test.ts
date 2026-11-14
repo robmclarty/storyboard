@@ -24,7 +24,7 @@ const BANK: readonly BankQuestion[] = [
     { id: 'decisions-made', kind: 'open', slots: ['decisions'], text: "What's already decided?", options: [], recommended: 'Nothing yet.' },
 ];
 
-const INPUT: Phrasing = { round: ['principles', 'decisions'], slots: SLOTS, bank: BANK, asked: ["What is it, and who's it for?"] };
+const INPUT: Phrasing = { round: ['principles', 'decisions'], slots: SLOTS, bank: BANK, asked: ["What is it, and who's it for?"], findings: [] };
 
 const MENU = {
   slots: ['principles'],
@@ -41,7 +41,10 @@ describe('phrase', () => {
     const { models, seen } = stubModels('phrase', { questions: [MENU, OPEN] });
     const { kind: _menu, ...menu } = MENU;
     const { kind: _open, ...open } = OPEN;
-    const expected: readonly Phrased[] = [menu, open];
+    const expected: readonly Phrased[] = [
+      { ...menu, findings: [] },
+      { ...open, findings: [] },
+    ];
     expect(valueOf(await models.phrase(INPUT))).toEqual(expected);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ provider: 'anthropic', model: FRONTIER });
@@ -82,5 +85,38 @@ describe('phrase', () => {
     const problem = problemOf(await models.phrase(INPUT));
     expect(problem).toContain(`phrase, on the frontier model ${FRONTIER}: its reply didn't fit its schema`);
     expect(problem).toContain(said);
+  });
+  describe('about a slot research fills', () => {
+    const FINDINGS = [
+      { id: 'competitive-1', slot: 'rivals', text: 'Obsidian keeps notes as local files.', source: 'https://obsidian.md/' },
+      { id: 'competitive-2', slot: 'rivals', text: 'Notational Velocity searches as you type.', source: 'https://notational.net/' },
+    ];
+    const RIVALS: SlotView = { id: 'rivals', holds: 'What already does this', clear: 'How it differs from each.', status: 'missing', value: [] };
+    const FOUND: Phrasing = { ...INPUT, round: ['rivals', 'decisions'], slots: [...SLOTS, RIVALS], findings: FINDINGS };
+    const RAISING = { slots: ['rivals'], kind: 'open', text: 'Obsidian keeps notes as local files; how is yours different?', options: [], recommended: 'Mine has no sync.' };
+
+    test('gives the model the findings not yet raised, and gives back the one each question raises', async () => {
+      const { models, seen } = stubModels('phrase', { questions: [{ ...RAISING, findings: ['competitive-1'] }, OPEN] });
+      const phrased = valueOf(await models.phrase(FOUND));
+      expect(phrased.map((question) => question.findings)).toEqual([['competitive-1'], []]);
+      expect(seen[0]?.prompt).toContain('"id": "competitive-2"');
+      expect(seen[0]?.system).toContain('Never put its\n  URL in the question');
+    });
+
+    test('says nothing of findings to a round with none', async () => {
+      const { models, seen } = stubModels('phrase', { questions: [OPEN] });
+      valueOf(await models.phrase(INPUT));
+      expect(seen[0]?.prompt).not.toContain('What research found');
+    });
+
+    test.each([
+      ['a question about a slot with findings that raises none', [RAISING], 'raises 0 of them, where it raises one'],
+      ['a question that raises two', [{ ...RAISING, findings: ['competitive-1', 'competitive-2'] }], 'raises 2 of them'],
+      ['a question that raises a finding about none of its slots', [{ ...OPEN, findings: ['competitive-1'] }], 'which bears on none of its slots'],
+      ['a finding it was never given', [{ ...RAISING, findings: ['competitive-9'] }], 'questions.0.findings.0'],
+    ])('refuses %s', async (_, questions, said) => {
+      const { models } = stubModels('phrase', { questions });
+      expect(problemOf(await models.phrase(FOUND))).toContain(said);
+    });
   });
 });

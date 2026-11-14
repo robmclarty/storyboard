@@ -8,11 +8,12 @@ import { readLog, renderBrief, replay, type Entry, type Read, type Slot } from '
 import { runTurn, type Request, type Shown } from '../../src/flow.js';
 import { NO_PLANNER } from '../../src/intake.js';
 import { LENSES, loadLenses } from '../../src/lens.js';
+import { RESEARCHING } from '../../src/research.js';
 import { resume } from '../../src/turn.js';
 import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
 
-// An interview from its first call through intake, the classification, the frame's follow-up round
-// and two intent rounds, in a temp directory standing in for the project, with the fake models edge (D9 (models-injected)).
+// An interview from its first call through intake, the classification, the frame's follow-up round,
+// research that finds nothing, and two intent rounds, in a temp directory standing in for the project, with the fake models edge (D9 (models-injected)).
 // Each call is one `storyboard turn`; the session lives only in its files between them. Then the
 // calls that stop short: what each refuses, and what it keeps on disk for the next call.
 
@@ -42,7 +43,7 @@ const questionsOf = (shown: Shown | undefined): Extract<Shown, { kind: 'question
   return shown;
 };
 
-describe('an interview from intake through the frame\'s follow-up and two intent rounds', () => {
+describe("an interview from intake through the frame's follow-up, research, and two intent rounds", () => {
   const models = fakeModels();
   const shown: Shown[] = [];
   let project = '';
@@ -59,7 +60,7 @@ describe('an interview from intake through the frame\'s follow-up and two intent
 
   beforeAll(async () => {
     project = await mkdtemp(join(tmpdir(), 'storyboard-asking-'));
-    slots = valueOf(await loadLenses(LENSES, ['frame', 'intent'])).flatMap((lens) => lens.slots);
+    slots = valueOf(await loadLenses(LENSES, ['frame', 'research', 'intent'])).flatMap((lens) => lens.slots);
     await call();
     await call({
       'intake-1': 'A notes app, for me alone.',
@@ -67,7 +68,8 @@ describe('an interview from intake through the frame\'s follow-up and two intent
       'intake-3': 'Never send a note off my laptop.',
     });
     await call(Object.fromEntries(questionsOf(shown[1]).questions.map((question) => [question.id, `About ${question.slots.join(', ')}: yes.`])));
-    await call(Object.fromEntries(questionsOf(shown[2]).questions.map((question) => [question.id, 'Whether to sync. Lean: no.'])));
+    await call();
+    await call(Object.fromEntries(questionsOf(shown[3]).questions.map((question) => [question.id, 'Whether to sync. Lean: no.'])));
   });
 
   afterAll(async () => {
@@ -102,24 +104,32 @@ describe('an interview from intake through the frame\'s follow-up and two intent
     expect(models.calls.phrase[0]?.round).toEqual(['makes', 'scope', 'prior-art']);
   });
 
-  test("once the frame is Clear, the first intent round asks four questions, highest impact first, phrased from the bank", () => {
-    const round = questionsOf(shown[2]);
+  test('once the frame is Clear, the call stops to say research is coming, and the next call runs it', () => {
+    expect(shown[2]).toEqual({ kind: 'research', message: RESEARCHING });
+    expect(models.calls.research).toHaveLength(1);
+    expect(models.calls.research[0]?.focus).toBe('competitive');
+    expect(models.calls.research[0]?.targets).toEqual([{ id: 'rivals', holds: "What already does this, and how the person's idea differs from it" }]);
+    expect(models.calls.research[0]?.slots.every((slot) => slot.status !== 'missing')).toBe(true);
+  });
+
+  test('research that finds nothing leaves the research lens off the board, so the first intent round asks four questions, highest impact first, phrased from the bank', () => {
+    const round = questionsOf(shown[3]);
     expect(round.lens).toBe('intent');
-    expect(round.questions.map((question) => question.id)).toEqual(['principles-3', 'decisions-3', 'constraints-3', 'taste-3']);
+    expect(round.questions.map((question) => question.id)).toEqual(['principles-4', 'decisions-4', 'constraints-4', 'taste-4']);
     expect(round.questions.every((question) => question.recommended !== null)).toBe(true);
     expect(models.calls.phrase[1]?.round).toEqual(['principles', 'decisions', 'constraints', 'taste']);
     expect(models.calls.phrase[1]?.bank.every((question) => question.slots.some((slot) => models.calls.phrase[1]?.round.includes(slot)))).toBe(true);
   });
 
   test('the second intent round asks about the two slots left, ideas among them', () => {
-    const round = questionsOf(shown[3]);
+    const round = questionsOf(shown[4]);
     expect(round.lens).toBe('intent');
-    expect(round.questions.map((question) => question.id)).toEqual(['questions-4', 'ideas-4']);
+    expect(round.questions.map((question) => question.id)).toEqual(['questions-5', 'ideas-5']);
   });
 
-  test("interpret is given every slot with its Clear line, and each answer with what it was asked", () => {
+  test("interpret is given every slot on the board with its Clear line, and each answer with what it was asked", () => {
     const first = models.calls.interpret[0];
-    expect(first?.slots.map((slot) => slot.id)).toEqual(slots.map((slot) => slot.id));
+    expect(first?.slots.map((slot) => slot.id)).toEqual(slots.filter((slot) => slot.found !== true).map((slot) => slot.id));
     expect(first?.slots.every((slot) => slot.clear !== '')).toBe(true);
     const menu = models.calls.interpret[2]?.said.find((said) => said.about.includes('principles'));
     expect(menu?.asked).toContain('Options: ');
@@ -131,14 +141,17 @@ describe('an interview from intake through the frame\'s follow-up and two intent
     expect([...byCall].map(([callNumber, entries]) => [callNumber, entries.map((entry) => entry.kind)])).toEqual([
       [1, ['asked']],
       [2, ['answered', 'classified', 'asked']],
-      [3, ['answered', 'asked']],
-      [4, ['answered', 'asked']],
+      [3, ['answered']],
+      [4, ['researched', 'asked']],
+      [5, ['answered', 'asked']],
     ]);
   });
 
   test('replaying the stored log gives the brief the calls rendered, and the same next round', async () => {
     const entries = await log();
     const brief = valueOf(replay(slots, entries));
+    expect(brief.researched).toBe(true);
+    expect(brief.slots.some((state) => state.slot.id === 'rivals')).toBe(false);
     expect(await readFile(join(project, '.storyboard', 'inkwell', 'brief.md'), 'utf8')).toBe(renderBrief(brief));
     expect(brief.work).toBe('product');
     expect(brief.slots.filter((state) => state.status === 'clear').map((state) => state.slot.id)).toEqual([
@@ -156,13 +169,13 @@ describe('an interview from intake through the frame\'s follow-up and two intent
       'taste',
     ]);
     const next = valueOf(resume(slots, entries)).next;
-    expect(next).toEqual({ kind: 'answer', questions: questionsOf(shown[3]).questions });
+    expect(next).toEqual({ kind: 'answer', questions: questionsOf(shown[4]).questions });
   });
 
   test('a call with no answers shows the waiting round again, and writes nothing', async () => {
     const before = await log();
     await call();
-    expect(shown.at(-1)).toEqual(shown[3]);
+    expect(shown.at(-1)).toEqual(shown[4]);
     expect(await log()).toEqual(before);
   });
 });

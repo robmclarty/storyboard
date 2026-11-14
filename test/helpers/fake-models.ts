@@ -1,11 +1,12 @@
 import type { Read } from '../../src/brief/index.js';
-import type { Classified, Drafted, Drafting, Interpreting, Models, Phrased, Phrasing, Said } from '../../src/models/index.js';
+import type { Classified, Drafted, Drafting, Found, Interpreting, Models, Phrased, Phrasing, Researching, Said } from '../../src/models/index.js';
 
 // A fake models edge for the wiring's and the CLI's tests, which never reach a model (C1
 // (offline-gate), D9 (models-injected)). Each call answers from its script first, in order, and
 // once the script runs out it answers the plain way: classify says a medium product, interpret
 // reads each answer as the whole value of the slots its question asked about, Clear, phrase asks
-// each slot the bank's first question about it, and draft writes every statement as an item in
+// each slot the bank's first question about it, raising the first finding about it still to be
+// raised, research finds nothing, and draft writes every statement as an item in
 // the section its slot lands in and asks about each open slot it's offered, its lean from the last
 // question about it that recommended an answer. A scripted `{ fail }` is a refusal, as a reply that
 // fails its schema would be.
@@ -21,6 +22,7 @@ export type Script = {
   readonly classify?: readonly Reply<Classified>[];
   readonly interpret?: readonly Reply<readonly Update[]>[];
   readonly phrase?: readonly Reply<readonly Phrased[]>[];
+  readonly research?: readonly Reply<readonly Found[]>[];
   readonly draft?: readonly Reply<Drafted>[];
 };
 
@@ -30,6 +32,7 @@ export type FakeModels = Models & {
     readonly classify: (readonly Said[])[];
     readonly interpret: Interpreting[];
     readonly phrase: Phrasing[];
+    readonly research: Researching[];
     readonly draft: Drafting[];
   };
 };
@@ -62,13 +65,14 @@ const echo = ({ said }: Interpreting): readonly Update[] => {
   return [...values].map(([slot, value]) => ({ slot, status: 'clear', value }));
 };
 
-/** One question a slot, the bank's first about it, or a plain open one when the bank has none. */
-const firstFromBank = ({ round, bank }: Phrasing): readonly Phrased[] =>
+/** One question a slot, the bank's first about it, or a plain open one when the bank has none, raising the slot's first finding when it has one. */
+const firstFromBank = ({ round, bank, findings }: Phrasing): readonly Phrased[] =>
   round.map((slot) => {
     const found = bank.find((question) => question.kind !== 'intake' && question.slots.includes(slot));
+    const raises = findings.filter((finding) => finding.slot === slot).slice(0, 1).map((finding) => finding.id);
     return found === undefined
-      ? { slots: [slot], text: `What about ${slot}?`, options: [], recommended: 'Nothing yet.' }
-      : { slots: [slot], text: found.text, options: found.options, recommended: found.recommended ?? 'Nothing yet.' };
+      ? { slots: [slot], text: `What about ${slot}?`, options: [], recommended: 'Nothing yet.', findings: raises }
+      : { slots: [slot], text: found.text, options: found.options, recommended: found.recommended ?? 'Nothing yet.', findings: raises };
   });
 
 const SECTIONS = ['principles', 'constraints', 'decisions', 'taste', 'questions', 'ideas'] as const;
@@ -105,11 +109,12 @@ const itemize = ({ slots, open }: Drafting): Drafted => {
 
 /** A fake models edge that answers from `script` first, then the plain way. */
 export const fakeModels = (script: Script = {}): FakeModels => {
-  const calls: FakeModels['calls'] = { classify: [], interpret: [], phrase: [], draft: [] };
+  const calls: FakeModels['calls'] = { classify: [], interpret: [], phrase: [], research: [], draft: [] };
   const replies = {
     classify: replier(script.classify),
     interpret: replier(script.interpret),
     phrase: replier(script.phrase),
+    research: replier(script.research),
     draft: replier(script.draft),
   };
   return {
@@ -125,6 +130,10 @@ export const fakeModels = (script: Script = {}): FakeModels => {
     phrase: (input) => {
       calls.phrase.push(input);
       return Promise.resolve(replies.phrase(() => firstFromBank(input)));
+    },
+    research: (input) => {
+      calls.research.push(input);
+      return Promise.resolve(replies.research((): readonly Found[] => []));
     },
     draft: (input) => {
       calls.draft.push(input);

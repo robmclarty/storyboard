@@ -6,6 +6,7 @@ import { classifyOn } from './classify.js';
 import { draftOn } from './draft.js';
 import { interpretOn } from './interpret.js';
 import { phraseOn } from './phrase.js';
+import { researchOn } from './research.js';
 
 // The models edge, the only door to a model: one fascicle engine, with Ollama for the local model
 // on fascicle's native transport (D7 (native-transports)), and the frontier model on the provider
@@ -13,14 +14,15 @@ import { phraseOn } from './phrase.js';
 // Anthropic's or OpenRouter's API on the native transport, each with its own key. None needs an
 // AI SDK. The claude process fascicle starts for the CLI is a model call, so it belongs to this
 // door. The model ids are settings, since the local one differs between machines and the frontier
-// one between providers. The wiring and the CLI take the four calls as one value, so a test hands
+// one between providers. The wiring and the CLI take the five calls as one value, so a test hands
 // them a fake in its place (D9 (models-injected)).
 
-/** The four calls, and a way to let the engine go. */
+/** The five calls, and a way to let the engine go. */
 export type Models = {
   readonly classify: ReturnType<typeof classifyOn>;
   readonly interpret: ReturnType<typeof interpretOn>;
   readonly phrase: ReturnType<typeof phraseOn>;
+  readonly research: ReturnType<typeof researchOn>;
   readonly draft: ReturnType<typeof draftOn>;
   /** Lets the engine go. Calling it twice is harmless. */
   readonly dispose: () => Promise<void>;
@@ -151,18 +153,19 @@ export const engineConfig = ({ local, frontier }: Settings): EngineConfig => ({
 /** Which model each call on `engine` reaches: the local model's id, and the frontier's provider and id. */
 type Reaching = { readonly local: string; readonly frontier: { readonly provider: Provider; readonly model: string } };
 
-/** The four calls on `engine`, `classify` on the local model and the rest on the frontier one. */
+/** The five calls on `engine`, `classify` on the local model and the rest on the frontier one. */
 export const modelsOn = (engine: Engine, { local, frontier }: Reaching): Models => {
   const reach: Reach = { provider: PROVIDERS[frontier.provider].engine, model: frontier.model };
   return {
     classify: classifyOn(engine, local),
     interpret: interpretOn(engine, reach),
     phrase: phraseOn(engine, reach),
+    research: researchOn(engine, reach),
     draft: draftOn(engine, reach),
     dispose: () => engine.dispose(),
   };
 };
 
-/** Builds the one engine from the settings, and gives its four calls. Nothing reaches a model until a call runs. */
+/** Builds the one engine from the settings, and gives its five calls. Nothing reaches a model until a call runs. */
 export const openModels = (settings: Settings): Models =>
   modelsOn(create_engine(engineConfig(settings)), { local: settings.local.model, frontier: settings.frontier });

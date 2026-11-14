@@ -33,6 +33,20 @@ export type Question = {
   readonly options: readonly string[];
   /** The answer it recommends, or null when it has none, as intake's open questions don't. */
   readonly recommended: string | null;
+  /** The research findings it raises, by id, when it raises any: each is raised once. */
+  readonly findings?: readonly string[];
+};
+
+/** Something research found that bears on a slot, with where it was found. */
+export type Finding = {
+  /** Unique in the session: a question names the findings it raises by it. */
+  readonly id: string;
+  /** The slot it bears on, one that research fills. */
+  readonly slot: string;
+  /** What was found, in a sentence or two. */
+  readonly text: string;
+  /** The URL it was found at. */
+  readonly source: string;
 };
 
 /** The person's answer to one question, word for word. */
@@ -60,6 +74,12 @@ export type Entry = Stamp &
     | { readonly kind: 'asked'; readonly questions: readonly Question[] }
     | { readonly kind: 'answered'; readonly answers: readonly Answer[]; readonly updates: readonly Update[] }
     | { readonly kind: 'classified'; readonly work: Work; readonly size: Size }
+    | {
+        readonly kind: 'researched';
+        readonly findings: readonly Finding[];
+        /** What the run says about the research: a lens that found nothing or couldn't run, and why. */
+        readonly notes: readonly string[];
+      }
     | { readonly kind: 'done' }
     | { readonly kind: 'drafted'; readonly chunks: readonly string[] }
     | { readonly kind: 'passed'; readonly chunk: number }
@@ -79,6 +99,7 @@ const KINDS = [
   'asked',
   'answered',
   'classified',
+  'researched',
   'done',
   'drafted',
   'passed',
@@ -187,8 +208,14 @@ const distinct = (names: readonly string[], where: string): void => {
 const ANY: readonly [number, number] = [0, Infinity];
 const SOME: readonly [number, number] = [1, Infinity];
 
+/** A question's fields: `findings` only on one that raises some, so a log written before research reads as it was. */
+const QUESTION = ['id', 'slots', 'text', 'options', 'recommended'];
+
 const questionAt = (raw: unknown, where: string): Question => {
-  const fields = fieldsAt(raw, where, ['id', 'slots', 'text', 'options', 'recommended']);
+  const raises = objectAt(raw, where).has('findings');
+  const fields = fieldsAt(raw, where, raises ? [...QUESTION, 'findings'] : QUESTION);
+  const findings = raises ? listAt(fields.get('findings'), inside(where, 'findings'), tokenAt, SOME) : [];
+  distinct(findings, inside(where, 'findings'));
   const slots = listAt(fields.get('slots'), inside(where, 'slots'), tokenAt, SOME);
   const options = listAt(fields.get('options'), inside(where, 'options'), textAt, [0, 4]);
   const recommended = fields.get('recommended');
@@ -202,6 +229,24 @@ const questionAt = (raw: unknown, where: string): Question => {
     text: textAt(fields.get('text'), inside(where, 'text')),
     options,
     recommended: recommended === null ? null : textAt(recommended, inside(where, 'recommended')),
+    ...(raises ? { findings } : {}),
+  };
+};
+
+/** A source: a web address, with no spaces. */
+const SOURCE = /^https?:\/\/\S+$/;
+
+const findingAt = (raw: unknown, where: string): Finding => {
+  const fields = fieldsAt(raw, where, ['id', 'slot', 'text', 'source']);
+  const source = textAt(fields.get('source'), inside(where, 'source'));
+  if (!SOURCE.test(source)) {
+    refuse(`${inside(where, 'source')} isn't a web address`);
+  }
+  return {
+    id: tokenAt(fields.get('id'), inside(where, 'id')),
+    slot: tokenAt(fields.get('slot'), inside(where, 'slot')),
+    text: textAt(fields.get('text'), inside(where, 'text')),
+    source,
   };
 };
 
@@ -263,6 +308,15 @@ const ENTRIES: { readonly [K in Entry['kind']]: (raw: unknown) => Extract<Entry,
     const [fields, stamp] = entryFields(raw, ['work', 'size']);
     const work = oneOf(WORKS)(fields.get('work'), '"work"');
     return { kind: 'classified', ...stamp, work, size: oneOf(SIZES)(fields.get('size'), '"size"') };
+  },
+  researched: (raw) => {
+    const [fields, stamp] = entryFields(raw, ['findings', 'notes']);
+    const findings = listAt(fields.get('findings'), '"findings"', findingAt, ANY);
+    distinct(
+      findings.map((finding) => finding.id),
+      '"findings"',
+    );
+    return { kind: 'researched', ...stamp, findings, notes: listAt(fields.get('notes'), '"notes"', textAt, ANY) };
   },
   done: (raw) => ({ kind: 'done', ...entryFields(raw, [])[1] }),
   drafted: (raw) => {

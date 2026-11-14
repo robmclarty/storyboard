@@ -5,3 +5,4 @@ export type { Interpreting } from './interpret.js';
 export { modelsOn, openModels, settingsOf } from './open.js';
 export type { Models, Provider, Settings } from './open.js';
 export type { BankQuestion, Phrased, Phrasing } from './phrase.js';
+export type { Focus, Found, Researching } from './research.js';

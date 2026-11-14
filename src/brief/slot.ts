@@ -18,6 +18,11 @@ export type Slot = {
   readonly holds: string;
   readonly impact: Impact;
   readonly lands: Section;
+  /**
+   * Set on a slot research fills: it joins the board only once a finding bears on it, so a slot
+   * research found nothing for is never asked and never drafted as unreached.
+   */
+  readonly found?: true;
 };
 
 /** A row of a lens's slot table, each cell as written there (D12 (slots-in-lenses)). */

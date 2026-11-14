@@ -35,8 +35,8 @@ const SLOTS: readonly Slot[] = [
 ];
 
 const LENSES: readonly Lens[] = [
-  { name: 'frame', slots: [SLOTS[0]!, SLOTS[1]!], clear: new Map([['problem', 'Who has it, and why today falls short.']]), questions: [], rubric: '# Frame: rubric' },
-  { name: 'intent', slots: [SLOTS[2]!, SLOTS[3]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
+  { name: 'frame', found: false, slots: [SLOTS[0]!, SLOTS[1]!], clear: new Map([['problem', 'Who has it, and why today falls short.']]), questions: [], rubric: '# Frame: rubric' },
+  { name: 'intent', found: false, slots: [SLOTS[2]!, SLOTS[3]!], clear: new Map([['taste', 'Words someone could act on.']]), questions: [], rubric: '# Intent: rubric' },
 ];
 
 /** The problem and done Clear; taste asked about twice, each question recommending its own answer, but left Partial; ideas never asked. */

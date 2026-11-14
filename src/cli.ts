@@ -164,6 +164,7 @@ const textOf = (shown: Shown): string => {
     case 'refused':
       return shown.problem;
     case 'no-planner':
+    case 'research':
       return shown.message;
     default:
       return '';
