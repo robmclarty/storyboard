@@ -23,11 +23,12 @@ The first interview runs end to end, from the command line, for a new project: i
 open questions, the frame lens, research on the web into what already does the same thing (on
 the claude CLI only, so far), the intent lens, a drafted `keyframes.md` played back a chunk at a
 time, and an accept that writes it only when `keyframes check --strict` passes. Existing
-projects, the behavior, design and architecture lenses, and `spec.md` come later. Two live
-interviews have run, each redrafting keyframes' own plan from its owner's memory: the first
+projects, the behavior, design and architecture lenses, and `spec.md` come later. Three live
+interviews have run. Two redrafted keyframes' own plan from its owner's memory: the first
 ([its record](docs/research/keyframes-redraft.md)), and a second after the fixes it asked for
-([its record](docs/research/keyframes-second-redraft.md)). The system prompts are still first
-drafts.
+([its record](docs/research/keyframes-second-redraft.md)). The third was the first with research,
+on a fresh idea ([its record](docs/research/first-research-interview.md)). The system prompts are
+still first drafts.
 
 - [The sketch](docs/specs/initial_sketch.md) is the idea, the reasoning behind it, and the build
   order.

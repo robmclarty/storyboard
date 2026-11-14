@@ -8,7 +8,8 @@ build at all is a question for alignment, and alignment is storyboard's.
 
 Revised the same day, after reading it against the code: where a finding is kept, how it's
 scored, and the query call dropped from the first build. Build step 1 landed the same day too;
-[Built](#built) says where it differs from what's written above it.
+[Built](#built) says where it differs from what's written above it. It ran live on 2026-11-13
+([the record](../research/first-research-interview.md)).
 
 ## The idea
 
@@ -147,9 +148,13 @@ another provider refuses before it calls a model, and the `researched` entry not
 
 ## Build order
 
-1. *Built, 2026-11-11, but not yet run live.* The competitive lens alone on `claude_cli`, feeding
-   the `rivals` slot. That proves the loop: finding, log, question, answer, draft. Next comes one
-   live interview on a fresh idea, written up in `docs/research/` the way the redrafts were.
+1. *Built, 2026-11-11, and run live on 2026-11-13.* The competitive lens alone on `claude_cli`,
+   feeding the `rivals` slot. That proves the loop: finding, log, question, answer, draft. One
+   live interview on a fresh idea ran it, written up in
+   [`research/first-research-interview.md`](../research/first-research-interview.md) the way
+   the redrafts were. The loop held: one finding of four was raised, and what the person said
+   about it reached the Intent, a Taste item, a Decision and an Idea. The record lists what the
+   run missed, and what was fixed after it.
 2. The academic lens and the `methods` slot.
 3. The native path: fascicle 0.18.0, `web_tools()` and a search backend.
 4. `research.md` and its stamp.

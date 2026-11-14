@@ -344,9 +344,10 @@ of the pilot repos.
      ([`research/keyframes-second-redraft.md`](../research/keyframes-second-redraft.md)), which
      reached three of the four things the first missed; the testable constraint wasn't asked,
      since the phrase step chose a menu over the open question.
-   - *Built, 2026-11-11, before step 3, but not yet run live:* research before the draft, whose
-     findings come back as questions, so far the competitive lens alone on the claude CLI
-     ([`research_lenses.md`](research_lenses.md)).
+   - *Built, 2026-11-11, before step 3, and run live on 2026-11-13:* research before the draft,
+     whose findings come back as questions, so far the competitive lens alone on the claude CLI
+     ([`research_lenses.md`](research_lenses.md)). Its live run is recorded in
+     [`research/first-research-interview.md`](../research/first-research-interview.md).
 3. Existing projects: read a repo and its docs, propose each item's placement (core, part, log or
    omitted), and on acceptance write the root plan, the part plans and any log, each passing
    `check --strict` in the repo. Score it on plumbbob against Rob's hand-written root plan, which

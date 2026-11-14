@@ -2,7 +2,8 @@
 
 2026-11-13. A sketch, not a plan, and a proposal: nothing here is built, and it waits on the
 owner's call. It comes from the first live interview with research, run the same day, whose
-record is `.storyboard/my-idea/answers.jsonl` in that run's scratch project.
+log is `.storyboard/my-idea/answers.jsonl` in that run's scratch project
+([its record](../research/first-research-interview.md)).
 
 ## Why
 
