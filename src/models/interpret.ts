@@ -9,7 +9,10 @@ import { viewOf, type Said, type SlotView, type Update } from './inputs.js';
 // brief's slots, each with its status, judged against the slot's "Clear when" line (D1
 // (interpreted-answers), D16 (model-sets-status)). The core applies them as they come, so the
 // schema holds every update to what the log will take: a slot the call was given, named once, and
-// a value that's empty exactly when the slot is Missing.
+// a value that's empty exactly when the slot is Missing. An answer the question offered is judged
+// against the line like any other: taking an option confirms the statement, not the status. The
+// first live interview with research marked done Clear on "It makes me smile and I start work
+// right away", an option `phrase` had offered, though the line says a feeling is Partial.
 
 const SYSTEM = `storyboard/interpret
 
@@ -29,9 +32,10 @@ For every slot that what they said touches, give its status and its whole value 
 - Leave out every slot that nothing they said touches.
 
 Write down only what the person said or confirmed. Never fill a gap with a likely guess: a slot
-they left vague stays partial, and that's what lets a later question ask about it. Picking a
-recommended answer confirms it. "Not sure" leaves a slot as it was, unless they said which way
-they lean.
+they left vague stays partial, and that's what lets a later question ask about it. Picking an
+answer the question offered, recommended or not, confirms it as the value and no more: judge the
+status against the slot's "clear when" line all the same, so an offered answer that falls short
+of the line is partial. "Not sure" leaves a slot as it was, unless they said which way they lean.
 
 Reply with only the JSON object.`;
 

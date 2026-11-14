@@ -70,6 +70,16 @@ describe('phrase', () => {
     expect(seen[0]?.prompt).toContain('"Maybe one SQLite file."');
   });
 
+  test("tells the model every option of a menu would make its slot Clear, and gives it each slot's Clear line", async () => {
+    // The first live interview with research offered "It makes you smile and you start work right
+    // away" for done, whose Clear line says a feeling is Partial.
+    const { models, seen } = stubModels('phrase', { questions: [OPEN] });
+    valueOf(await models.phrase(INPUT));
+    expect(seen[0]?.system).toContain('each one that would meet the slot\'s "clear when"\n  line if the person picked it');
+    expect(seen[0]?.system).toContain('never offer an answer the line calls partial, such as a feeling\n  where it asks for something someone could see happen');
+    expect(seen[0]?.prompt).toContain('"clear when": "A value with a side picked."');
+  });
+
   test.each([
     ['no questions', [], 'questions'],
     ['more questions than the round has slots', [MENU, OPEN, { ...OPEN, slots: ['principles'] }], 'questions'],

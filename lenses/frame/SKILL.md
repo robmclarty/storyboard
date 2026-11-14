@@ -48,7 +48,9 @@ and a slot the person hasn't touched is Missing.
   they'd crossed it, or the person has said there are none. A value such as "be secure" is
   Partial until it's a line.
 - **done**: It's something someone could see happen: a person doing a thing with it, a check
-  passing or a number reached. A feeling such as "it works well" is Partial.
+  passing or a number reached. A feeling such as "it works well" or "it makes me smile" is
+  Partial, and stays Partial when it's joined to something the person does that the work doesn't
+  cause or show.
 - **scope**: It names at least one thing the work isn't that someone might take it for, such as
   "not a spec, and not a code generator", or the person has said there's nothing close enough to
   be mistaken for it. A thing it must never do is a no-go, not a scope; "it's focused" says

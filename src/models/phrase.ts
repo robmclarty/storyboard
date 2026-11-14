@@ -9,10 +9,13 @@ import { viewOf, type SlotView } from './inputs.js';
 // four questions about them, starting from each slot's bank questions and adapting them to what
 // the person has said (D1 (interpreted-answers)). Every question after intake's recommends an
 // answer, and a menu offers two to four options (C8 (broad-then-narrow)); the front end adds
-// "something else" itself. A question about decisions names a concrete fork the work faces, drawn
-// from the brief, and offers its sides (D6 (concrete-forks)). A question about a slot research
-// fills raises one finding, the most useful one not yet raised, and names it, so the core can hold
-// every finding to being raised once.
+// "something else" itself. Each option is an answer that would make its slot Clear, by the slot's
+// "Clear when" line, which the call is given with every slot: the first live interview with
+// research offered "It makes you smile and you start work right away" for done, a feeling the line
+// calls Partial, and the person took it. A question about decisions names a concrete fork the work
+// faces, drawn from the brief, and offers its sides (D6 (concrete-forks)). A question about a slot
+// research fills raises one finding, the most useful one not yet raised, and names it, so the core
+// can hold every finding to being raised once.
 
 const SYSTEM = `storyboard/phrase
 
@@ -27,8 +30,10 @@ question when a single question asks both naturally.
   person has said: their project, their people, their words. Never ask for what the brief already
   holds, and never ask a question already asked.
 - Keep that question's kind. An open question has no options. A menu has two to four options,
-  each a whole answer, short and distinct. Never add "something else" or "other": the person can
-  always answer in their own words.
+  each a whole answer, short and distinct, and each one that would meet the slot's "clear when"
+  line if the person picked it: never offer an answer the line calls partial, such as a feeling
+  where it asks for something someone could see happen. Never add "something else" or "other":
+  the person can always answer in their own words.
 - Every question recommends an answer. On a menu it's one of the options, written the same way.
   When the question is about the person's world, recommend the likeliest answer, for them to
   confirm. When it asks them to make a call, recommend the safest default: the one that commits

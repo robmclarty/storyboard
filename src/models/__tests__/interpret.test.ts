@@ -32,6 +32,28 @@ describe('interpret', () => {
     expect(prompt).toContain('Never send my notes off this laptop.');
   });
 
+  test('tells the model an answer the question offered is judged against the Clear line like any other', async () => {
+    // The first live interview with research offered "It makes you smile and you start work right
+    // away" for done, the person took it, and done came back Clear, though its line says a feeling
+    // is Partial.
+    const { models, seen } = stubModels('interpret', { updates: [] });
+    const done = { id: 'done', holds: 'What done looks like', clear: 'It\'s something someone could see happen. A feeling such as "it works well" is Partial.', status: 'missing' as const, value: [] };
+    const asked = [
+      'What would be the first sign the greeting works for you?',
+      'Options: It greets you every session and you leave it on for weeks; It makes you smile and you start work right away',
+      'Recommended: It greets you every session and you leave it on for weeks',
+    ].join('\n');
+    valueOf(await models.interpret({ slots: [done], said: [{ asked, about: ['done'], answer: 'It makes me smile and you start work right away' }] }));
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain('Picking an\nanswer the question offered, recommended or not, confirms it as the value and no more');
+    expect(system).toContain('judge the\nstatus against the slot\'s "clear when" line all the same, so an offered answer that falls short\nof the line is partial');
+    const prompt = seen[0]?.prompt ?? '';
+    expect(prompt).toContain('A feeling such as \\"it works well\\" is Partial.');
+    expect(prompt).toContain('Options: It greets you every session');
+    expect(prompt).toContain('Recommended: It greets you every session and you leave it on for weeks');
+    expect(prompt).toContain('It makes me smile and you start work right away');
+  });
+
   test('takes a Missing slot with an empty value', async () => {
     const { models } = stubModels('interpret', { updates: [{ slot: 'problem', status: 'missing', value: [] }] });
     expect(valueOf(await models.interpret(INPUT))).toEqual([{ slot: 'problem', status: 'missing', value: [] }]);

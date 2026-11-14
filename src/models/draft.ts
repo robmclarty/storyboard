@@ -13,19 +13,22 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 // its lean, or none. The wiring takes the lean's words from that question, so a lean is what the
 // question it answers recommended and never the model's guess (C5 (open-not-guessed), D8
 // (lean-from-question), D9 (unasked-stays-open)). It lifts a Scenario from each statement of done
-// that reads as someone doing something and something holding, and asks nothing for them (D11
-// (scenarios-lifted)). A constraint or a scenario whose answer named its test and the file it lives
-// in comes back saying so, as data the wiring marks planned, since the draft reads nothing of the
-// project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
+// where something checkable holds, someone doing something and then a thing a person could watch
+// happen or a test could assert, and asks nothing for them (D11 (scenarios-lifted)). A feeling is
+// never one: the first live interview with research lifted "It makes me smile and I start work
+// right away", which read as someone doing something and something holding, and the person rewrote
+// the Scenarios by hand. A constraint or a scenario whose answer named its test and the file it
+// lives in comes back saying so, as data the wiring marks planned, since the draft reads nothing of
+// the project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
 // corrections made on it word for word, and what `keyframes check` found (D4 (clean-to-accept), D19
 // (corrections-as-entries)). It's given the research findings the interview raised, with their
-// sources. How the work differs from a thing found is what the work isn't, so it goes in the Intent,
-// naming the thing and no source: the first live interview with research drafted two "Unlike
-// Momentum, mine ..." lines under Ideas, and the person said they weren't ideas. What the person
-// would borrow from a thing found, or left open, is still an idea or a question ending with its
-// source. The Intent also carries what makes the work this thing, from whichever slot holds it, and
-// the appetite whenever that slot holds something: the same interview's first Intent read as any
-// greeting app, since "something unexpected and funny every time I look" sat in the taste slot,
+// sources. How the work differs from a thing found is what the work isn't, so it goes in the
+// Intent, naming the thing and no source: the first live interview with research drafted two
+// "Unlike Momentum, mine ..." lines under Ideas, and the person said they weren't ideas. What the
+// person would borrow from a thing found, or left open, is still an idea or a question ending with
+// its source. The Intent also carries what makes the work this thing, from whichever slot holds it,
+// and the appetite whenever that slot holds something: the same interview's first Intent read as
+// any greeting app, since "something unexpected and funny every time I look" sat in the taste slot,
 // which lands in Taste, and the prompt drew the Intent from the Intent's slots alone. It's chosen
 // from the brief, never made up, and no code checks it: telling whether an Intent says it would
 // mean matching the person's words.
@@ -66,10 +69,13 @@ data, and storyboard writes the file.
   both when the person gave both, and the one they gave when they gave one.
 - The Intent stays three short paragraphs at most, whatever it carries.
 - Each other slot's statements become items in the section it lands in. A no-go is a constraint.
-- Lift a scenario from each statement in the done slot that reads as someone doing something and
-  something holding, such as "someone edits a note on a plane, and it syncs once they land", ten
-  at most, each in the person's words. A statement of done that isn't of that shape stays in the
-  Intent alone.
+- Lift a scenario from each statement in the done slot where something checkable holds: someone
+  does something, and what follows is a thing a person could watch happen or a test could
+  assert, such as "someone edits a note on a plane, and it syncs once they land", ten at most,
+  each in the person's words. A feeling, such as "it makes me smile" or "people love it", can't
+  be checked, and neither can a wish or a statement that's part feeling, such as "it makes me
+  smile and I start work right away": it stays in the Intent alone and is never a scenario,
+  whatever the slot's status. So does any other statement of done that isn't of that shape.
 - A constraint or a scenario whose answer named the test that would hold it and the file it lives
   in says so in "heldBy": the file's path as the person gave it, relative to the project's root,
   and the test's name word for word as its text, or null when they named the file alone. When the

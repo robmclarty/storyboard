@@ -111,10 +111,32 @@ describe('draft', () => {
     const { models, seen } = stubModels('draft', DRAFTED);
     valueOf(await models.draft(INPUT));
     const system = seen[0]?.system ?? '';
-    expect(system).toContain('Lift a scenario from each statement in the done slot that reads as someone doing something and\n  something holding');
-    expect(system).toContain('ten\n  at most');
+    expect(system).toContain('Lift a scenario from each statement in the done slot where something checkable holds');
+    expect(system).toContain('ten at most');
     expect(system).toContain("When they named a test but no file, keep\n  the test's name in the item's text and leave \"heldBy\" null: never make up a path.");
     expect(system).toContain('held by review');
+  });
+
+  test('tells the model a feeling in the done slot is never a scenario, though the slot is Clear', async () => {
+    // The first live interview with research drafted S1 as "It makes me smile and I start work right
+    // away": the done slot held it, Clear, and the rule asked only for someone doing something and
+    // something holding. The person rewrote the Scenarios by hand.
+    const { models, seen } = stubModels('draft', DRAFTED);
+    const done = {
+      id: 'done',
+      holds: 'What done looks like',
+      clear: 'It\'s something someone could see happen. A feeling such as "it works well" is Partial.',
+      status: 'clear' as const,
+      value: ['It makes me smile and I start work right away'],
+      lands: 'intent',
+    };
+    valueOf(await models.draft({ ...INPUT, slots: [...INPUT.slots, done] }));
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain('someone\n  does something, and what follows is a thing a person could watch happen or a test could\n  assert');
+    expect(system).toContain('A feeling, such as "it makes me smile" or "people love it", can\'t\n  be checked');
+    expect(system).toContain('neither can a wish or a statement that\'s part feeling, such as "it makes me\n  smile and I start work right away"');
+    expect(system).toContain('it stays in the Intent alone and is never a scenario,\n  whatever the slot\'s status');
+    expect(seen[0]?.prompt).toContain('"It makes me smile and I start work right away"');
   });
 
   test("tells the model that how the work differs from a thing research found is what it isn't, in the Intent, and no Idea", async () => {
