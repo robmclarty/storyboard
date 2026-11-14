@@ -29,13 +29,12 @@ recommends as the bank does. [The lens README](../README.md) gives the form each
 
 ## Constraints
 
-- **constraints-never**: What must it never write, reach or depend on? For each, which test would
-  hold the line, and where would that test live?
+- **constraints-never**: Which test would hold each thing it must never do or must always hold,
+  and where would that test live?
   - kind: open
   - slots: constraints
-  - recommended: It writes nothing outside its own folder, reaches nothing over the network and
-    adds no dependency; one test that runs it with the disk and the network faked would hold all
-    three, beside its other tests.
+  - recommended: One test for each line, named for it, such as `writes-nothing-outside-its-folder`,
+    beside its other tests; a person checks in review any line no test could hold.
 - **constraints-runs**: Where must it run?
   - kind: menu
   - slots: constraints

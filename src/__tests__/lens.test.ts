@@ -78,8 +78,10 @@ describe('the real lenses/ folder', () => {
     const bank = lens('intent').questions;
     const byId = (id: string) => bank.find((question) => question.id === id);
     expect(byId('constraints-never')).toMatchObject({ kind: 'open', slots: ['constraints'], options: [] });
-    expect(byId('constraints-never')?.text).toContain('never write, reach or depend on');
-    expect(byId('constraints-never')?.text).toContain('where would that test live');
+    // One sentence that asks only for the test: what it must never do is intake's question, so asking it again here got the whole question passed over.
+    expect(byId('constraints-never')?.text).toBe('Which test would hold each thing it must never do or must always hold, and where would that test live?');
+    expect(byId('constraints-never')?.recommended).toContain('beside its other tests');
+    expect(byId('constraints-never')?.recommended).toContain('a person checks in review');
     expect(byId('decisions-fork')).toMatchObject({ kind: 'menu', slots: ['decisions'] });
     expect(byId('decisions-fork')?.options).toHaveLength(3);
     expect(byId('decisions-beat')).toMatchObject({ kind: 'open', slots: ['decisions'] });
