@@ -73,7 +73,7 @@ patterns = [
 # Shells: the front ends and the package's public surface. Thin by design.
 [[boundaries.zones]]
 name = "shells"
-patterns = ["src/{index,cli,acp}.ts", "src/{cli,acp}/**"]
+patterns = ["src/{index,cli,prompt,acp}.ts", "src/{cli,prompt,acp}/**"]
 
 [[boundaries.rules]]
 from = "tests"

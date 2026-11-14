@@ -1,9 +1,9 @@
 # storyboard: an interactive turn at the terminal
 
-2026-11-13. A sketch, not a plan, and a proposal: nothing here is built, and it waits on the
-owner's call. It comes from the first live interview with research, run the same day, whose
-log is `.storyboard/my-idea/answers.jsonl` in that run's scratch project
-([its record](../research/first-research-interview.md)).
+2026-11-13. It began as a proposal, the owner approved it the same day with every lean taken, and
+it's built: [Built](#built) says where the build differs from this page. It comes from the first
+live interview with research, run the same day, whose log is `.storyboard/my-idea/answers.jsonl`
+in that run's scratch project ([its record](../research/first-research-interview.md)).
 
 ## Why
 
@@ -103,21 +103,54 @@ All offline, on the scripted line reader and `test/helpers/fake-models.ts`:
   against the same answers piped as JSON.
 - One test that piped stdin never prompts, and one that `--json` with `ask` present never does.
 
-## Open questions
+## Settled
 
-1. **A loop, or one prompted turn a call?** Lean: the loop.
+The owner settled all six on 2026-11-13, each by its lean.
+
+1. **A loop, or one prompted turn a call?** The loop.
 2. **Should Enter take the recommendation?** The second keyframes redraft found twelve of twelve
    answers were the recommendation
    ([its record](../research/keyframes-second-redraft.md#what-the-misses-that-remain-suggest),
-   item 3), and Enter makes that the cheapest reply there is. Lean: Enter takes it on a menu,
-   where the person has read every option; on an open question the recommendation shows only
-   after an empty line, and a second Enter takes it.
+   item 3), and Enter makes that the cheapest reply there is. Enter takes it on a menu, where
+   the person has read every option; on an open question the recommendation shows only after an
+   empty line, and a second Enter takes it. This overrides the table above, which shows an open
+   question's recommendation beneath it.
 3. **Multi-line answers.** A pasted paragraph with line breaks would answer the next questions
-   too. Lean: one line an answer at first, and a line ending in `\` carries on.
-4. **Should the skill ever use it?** Lean: no. It has no terminal, and `--json` is its contract.
-5. **Is this a third front end?** The sketch's open question asks which front end comes first, the
-   skill or ACP in Zed. This is the CLI's own text mode grown, not a new one, but it's the owner's
-   to say, and it shouldn't go ahead of ACP without that.
-6. **Both streams a terminal, or stdin alone?** The request was for stdin a terminal and no
-   `--json`. This page asks for stdout to be one too, so a redirected run never waits on a prompt
-   nobody sees. Lean: both.
+   too. One line an answer, and a line ending in `\` carries on.
+4. **Should the skill ever use it?** No. It has no terminal, and `--json` is its contract.
+5. **Is this a third front end?** No: it's the CLI's own text mode grown.
+   [The architecture](../architecture.md#front-ends) says so.
+6. **Both streams a terminal, or stdin alone?** Both, so a redirected run never waits on a
+   prompt nobody sees.
+
+## Built
+
+2026-11-13. Approved by the owner with every lean taken, and built as this page says:
+`src/prompt.ts` asks, `src/cli.ts` loops, and `bin/storyboard.js` opens the line reader at the
+first line asked for. `src/flow.ts` and the core didn't change. The build differs from the page,
+or settles what it left open, in these places:
+
+- **A bare number out of range on a menu is asked again**, with a note, where the page says any
+  other text is the person's own words. `7` on a menu of three is almost surely a slip, and
+  taken as words it would go to the model as the answer. A number with words beside it, such as
+  `7 of them`, is still their own words.
+- **`n` or `no` at the accept stops**, as an empty line does, where the page says anything but
+  `y` or `yes` is a correction. `no` sent as a correction would cost a redraft and say nothing.
+- **A question with nothing recommended asks again on an empty line**, whether it's intake's or
+  not, and a menu's recommendation that isn't one of its options shows beneath them and is what
+  Enter takes. The page covers neither.
+- **At research, anything but Enter or `skip` is asked again.** The page names only those two.
+- **After a refused accept**, what they'd change is a correction of the last chunk played, sent
+  under its id as the JSON path takes it at an accept. Stopping there exits 1.
+- **A line ending in `\` is joined to the next with one space**, each trimmed, which the page
+  leaves open.
+- **Stopping exits 0**, or 1 after a refused accept, and prints one line saying nothing was sent
+  for the round and that `storyboard turn` picks it up.
+- **`ask` being there is the whole test for a terminal.** The CLI asks when `io.ask` is there
+  and `--json`, `--accept` and `--no-input` aren't, and then never reads stdin.
+- **The models are opened once a call and let go once**, however many turns the loop runs.
+- **The log is the same as the JSON path's**, `call` numbers included, since each pass of the
+  loop is one call of `runTurn`: `test/e2e/interview.test.ts` drives one interview both ways and
+  compares the two logs whole.
+- **Not tried at a real terminal by a person yet.** The tests drive `prompt` and the CLI on
+  scripted lines. The bin's line reader, with Ctrl-C and Ctrl-D, is checked by hand.

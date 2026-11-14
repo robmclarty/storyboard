@@ -534,6 +534,10 @@ question as they are, or do you want the wiring to name the bank question?
   (miss 0); and the constraints question, in the section above.
 - **2026-11-13: the constraints question is answered.** The owner approved (b)'s rewording and
   (d), and both are built, so two proposals wait. Only a live run shows whether they hold.
+- **2026-11-13: the interactive turn is approved and built.** The owner took every lean of
+  [its spec](../specs/interactive_turn.md): at a terminal `storyboard turn` asks, turn after turn,
+  and builds the answers itself. One proposal waits, asking intake again when an answer says
+  nothing. No live run has used the prompts yet.
 - **One of the sketch's open questions is in play.** With `rivals` in the Intent, a difference
   names the thing and carries no source, so until `research.md` exists (build step 4) only the
   log and `brief.md` trace it back to its finding. That runs into "How does an item drawn from a

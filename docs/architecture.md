@@ -20,7 +20,7 @@ flowchart LR
   P([Person])
   subgraph fronts[Front ends]
     CC[Claude Code plugin<br/>skills/storyboard]
-    CLI[storyboard CLI<br/>and ACP server for Zed]
+    CLI[storyboard CLI, asking at a terminal,<br/>and ACP server for Zed]
   end
   subgraph sb[storyboard]
     F[flow: the loop]
@@ -52,6 +52,7 @@ flowchart TD
   subgraph shells
     direction LR
     cli
+    prompt
     acp
     index
   end
@@ -101,12 +102,13 @@ A ring may import any ring below it. An edge imports only the core, never anothe
 | `research` | wiring | Research before the draft ([its spec](specs/research_lenses.md)): each lens of research through `models`, in parallel, so far the competitive lens alone, its findings given ids and made one `researched` entry, with a note for a lens that found nothing or couldn't run. A lens that fails never stops the interview | after 2 |
 | `draft` | wiring | Drafts every artifact from the brief: so far `keyframes.md`, drafted through `models`, emitted, staged and checked, sent back once with what the check found when it fails, and cut into playback chunks with whatever still fails as a chunk of its own. After that, a chunk lists each drafted Constraint with no `held-by:`, by its ID and slug, and asks which test could hold it, what the test would be called and where it would live, or whether a person checks it; a reply is a correction like any other, and since the chunk's text is only the list, it plays again after a redraft only when the list changed. It offers the model only the open slots a question asked about, puts beside each open question what the question it names recommended, word for word, or no lean, and names the open slots no question asked about in a last chunk, "What the interview didn't reach". It marks every file a draft points at `(new)`, since the draft reads nothing of the project and its check runs in the session folder, where nothing resolves. On accept it checks the staged draft again and copies it only when it's clean. Later, it samples competing drafts to find what to ask | 2, 7 |
 | `flow` | wiring | One `storyboard turn` call: it loads the session, takes what the person said (answers, read into slot updates through `interpret`, or a reply to a chunk of the draft, which passes it when blank and otherwise is a correction read the same way), then carries out what a model can (intake's questions, the classification, research, the next round phrased, the draft) until it's the person's turn. Research takes minutes, so a call that reaches it stops and says so, and the next call runs it. A question that raises a finding carries its source after its text. Each entry is appended as the core takes it, and `brief.md` is rendered at the end. An accept writes `keyframes.md` only when the playback ended with nothing corrected and the check is clean, and its result carries keyframes' agent snippet. A call is a straight line, so it awaits each step rather than composing fascicle's primitives, and a session spans calls through its files, not fascicle's `suspend` | 2 |
-| `cli` | shell | The `storyboard` command, which the bin runs: `storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept]` runs one turn of the interview, its answers on stdin as JSON keyed by id, and prints what comes next as text or JSON; on accept, the plan's path, a line saying to paste the agent snippet into the file the agents read, such as `AGENTS.md`, and the snippet, which `--json` carries as `snippet`. It reads the model settings from the environment, only those the chosen provider needs, and takes the models as an argument, which the bin gives as the real ones | now, 2 |
+| `cli` | shell | The `storyboard` command, which the bin runs: `storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]`. With no terminal, or under `--json`, `--accept` or `--no-input`, it runs one turn of the interview, its answers on stdin as JSON keyed by id, and prints what comes next as text or JSON; on accept, the plan's path, a line saying to paste the agent snippet into the file the agents read, such as `AGENTS.md`, and the snippet, which `--json` carries as `snippet`. At a terminal, which is when the bin gives it a line reader as `ask`, it loops: a turn, what it shows asked through `prompt`, and the reply sent with the next turn, each pass one call of the flow, until the draft is accepted, no planner is needed, a turn can't go on or the person stops; `--done` goes with the first turn only. It reads the model settings from the environment, only those the chosen provider needs, and takes the models as an argument, which the bin gives as the real ones, opened once a call and let go once | now, 2 |
+| `prompt` | shell | The interactive turn's asking ([its spec](specs/interactive_turn.md)): given what a turn shows, a way to ask for a line and a way to print, it asks the person and gives the answers keyed by id, or that they accepted, skipped the research or stopped. A round's questions one at a time; on a menu a number in range is that option, Enter the recommended one and any other text their own words; on an open question an empty line shows the recommendation and a second takes it; where nothing is recommended, as at intake, an empty line asks again; Enter passes a chunk; only `y` or `yes` accepts. An answer taken by Enter or by number is the recommendation's or the option's text, word for word. A line ending in `\` carries on to the next. It imports no Node API | after 2 |
 | `acp` | shell | The ACP server for Zed, over fascicle's | after the CLI |
 | `index` | shell | The package's public surface | now |
 
 Build steps are the sketch's [build order](specs/initial_sketch.md#build-order-when-its-time).
-Only `cli`, `index`, `brief`, `scheduler`, `turn`, `emit`, `keyframes`, `store`, `lens`, `models`, `intake`, `research`, `draft` and `flow` exist so far; every other module is created by the step that needs it.
+Only `cli`, `prompt`, `index`, `brief`, `scheduler`, `turn`, `emit`, `keyframes`, `store`, `lens`, `models`, `intake`, `research`, `draft` and `flow` exist so far; every other module is created by the step that needs it.
 
 ### What each ring may do
 
@@ -115,7 +117,7 @@ Only `cli`, `index`, `brief`, `scheduler`, `turn`, `emit`, `keyframes`, `store`,
 | core | other core modules | No files, processes, network, clock, randomness, environment or fascicle: `fs`, `child_process`, `fetch`, `Date.now`, `Math.random`, `process` and `fascicle` calls all fail the gate |
 | edges | the core | Its own door, below |
 | wiring | the core and the edges | No door of its own: it reaches a model through `models` and writes through `store` |
-| shells | everything | Thin: parse the input, call the flow, print the result, return an exit code |
+| shells | everything | Thin: parse the input, call the flow, print the result or ask the person what it shows, return an exit code. Asking holds no state: every answer goes to the flow, and the files hold the session |
 | tests | everything | Nothing. `src/**/__tests__/` and `test/` are a zone of their own, so a core module's tests can read fixtures |
 
 The core is held hardest because it's where storyboard is hard to get right and cheap to test.
@@ -157,13 +159,22 @@ than working around a rule.
 
 ## Front ends
 
-Both stay thin, and neither holds state of its own.
+Both stay thin, and neither holds state of its own. There are two: the CLI and the Claude Code
+plugin.
 
 - **The CLI** is `bin/storyboard.js`, which runs `src/cli.ts`. That returns an exit code and
   never exits the process itself: 0 for a turn that ran, 1 for an accept the check refused, and 2
-  for a usage problem, a missing setting or a turn that can't go on. Each `storyboard turn` is
-  one turn, so both front ends drive the same command and a session moves between them by its
-  files alone. The ACP server for Zed will be `src/acp.ts`, over fascicle's.
+  for a usage problem, a missing setting or a turn that can't go on. With stdin or stdout piped,
+  or under `--json`, `--accept` or `--no-input`, each `storyboard turn` is one turn, so both
+  front ends drive the same command and a session moves between them by its files alone. The ACP
+  server for Zed will be `src/acp.ts`, over fascicle's.
+- **At a terminal, the CLI asks.** When stdin and stdout are both a terminal, the bin opens a
+  line reader and hands it to the CLI, and `storyboard turn` asks what each turn shows through
+  `src/prompt.ts`, turn after turn in the one process, until the draft is accepted, a turn can't
+  go on or the person stops. This is the CLI's own text mode grown, not a third front end: each
+  pass of the loop is the same one turn of the flow, with the same answers by id, so the log
+  reads the same however it was driven. Stopping at a prompt exits 0, or 1 when the prompt
+  followed a refused accept, and loses only the replies typed for the round in hand.
 - **The Claude Code plugin** is `.claude-plugin/plugin.json` and
   [`skills/storyboard/`](../skills/storyboard/SKILL.md). The skill runs `storyboard turn
   --json` for each turn and asks what it shows: `AskUserQuestion` for the menus, plain chat for

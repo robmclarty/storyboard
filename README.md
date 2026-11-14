@@ -43,9 +43,10 @@ question as it's given, with `AskUserQuestion` for the menus and intake's open q
 chat, sends your answers back word for word, and plays the draft back a chunk at a time. It never
 answers for you. Typing the command again picks the session up where it stopped.
 
-From a terminal, `storyboard turn` runs one turn of the interview and stops where it's your turn. Run it in the
-project's folder, or name one with `--dir`. The session's files go in `.storyboard/<slug>/`, and
-the slug is the folder's name unless you give one.
+From a terminal, run `storyboard turn` and answer what it asks. It goes on turn after turn until
+you accept the draft or stop. Run it in the project's folder, or name one with `--dir`. The
+session's files go in `.storyboard/<slug>/`, and the slug is the folder's name unless you give
+one.
 
 It needs a local model on Ollama, and a frontier model. By default it reaches the frontier model
 through the `claude` command on your Claude login, so it needs no key. It runs `claude` with no
@@ -76,17 +77,61 @@ takes that provider's ids:
 | `anthropic` | Anthropic's API | `claude-opus-5-5` | `ANTHROPIC_API_KEY` |
 | `openrouter` | OpenRouter's API | `anthropic/claude-opus-5.5` | `OPENROUTER_API_KEY` |
 
+### At a terminal
+
+```bash
+storyboard turn
+```
+
+It asks intake's three questions one at a time, then each round's, and reads each reply as a
+line:
+
+- **A menu.** Type a number for that option, press Enter for the recommended one, or type your
+  own words when no option fits.
+- **An open question.** Type your answer. An empty line shows the recommended answer, and a
+  second one takes it. Intake's questions recommend nothing, so an empty line asks again.
+- **Research.** Once the frame is through, it says it's about to look on the web for what
+  already does this. Enter runs that, which takes a few minutes, and `skip` drafts without it.
+- **A chunk of the draft.** Enter passes it, and anything else corrects it.
+- **The accept.** Only `y` or `yes` accepts. An empty line, or `no`, stops with nothing
+  accepted, and anything else corrects the last chunk.
+
+```text
+Frame, question 2 of 2 (done-4):
+What would be the first sign the greeting works for you?
+  1. It greets you every session and you leave it on for weeks (recommended)
+  2. It makes you smile and you start work right away
+  3. It runs on its own when you start a session, with no setup each time
+A number, your own words, or Enter for 1: 3
+```
+
+An answer is one line. End a line with `\` to carry on to the next: the lines are joined with
+one space. An answer taken by Enter or by number goes into the log as the recommendation's or
+the option's text, word for word.
+
+Ctrl-D stops it. The session is in its files, so stopping loses only the replies typed for the
+round in hand, and the next `storyboard turn` shows that round again. `--done` stops the asking
+and drafts on the first turn.
+
+It asks only when stdin and stdout are both a terminal. Piped or redirected, or with `--json`,
+`--accept` or `--no-input`, it runs one turn, prints what's waiting and exits. `--no-input` is
+for a script run under a terminal, and for looking at what's waiting without answering.
+
+### One turn a call, with JSON on stdin
+
+This is what a script or a front end sends, and what the Claude Code skill does with `--json`.
 The first call asks intake's three questions. Each later call takes your answers on stdin, as a
 JSON object keyed by the ids it showed, and shows the next round:
 
 ```bash
-storyboard turn
+storyboard turn --no-input
 storyboard turn <<'ANSWERS'
 {"intake-1": "A notes app, for me alone.", "intake-2": "I've stopped losing notes, and it's worth a week.", "intake-3": "It mustn't send a note off my machine."}
 ANSWERS
 ```
 
-Answer in your own words. Whatever you send is taken as your answer, so a placeholder left in
+At a terminal a call with nothing piped in asks, so `--no-input` is what shows what's waiting
+and exits. Answer in your own words. Whatever you send is taken as your answer, so a placeholder left in
 goes into the interview as it stands, and the questions that follow are asked about nothing. The
 heredoc is quoted, as `'ANSWERS'`, so the shell leaves the text alone: an apostrophe in an answer
 would end a single-quoted `echo '{...}'` early. Inside the JSON, only a double quote or a
@@ -120,8 +165,9 @@ storyboard turn <<'ANSWERS'
 ANSWERS
 ```
 
-Once a playback ends with nothing corrected, `storyboard turn --accept` writes `keyframes.md` to
-the project, and never over one that's there. Then it prints keyframes' agent snippet, to paste
+Once a playback ends with nothing corrected, `storyboard turn --accept`, or `y` at the terminal's
+prompt, writes `keyframes.md` to the project, and never over one that's there. Then it prints
+keyframes' agent snippet, to paste
 into `AGENTS.md` or whatever file your agents read, so they read the plan from the first commit.
 `--json` prints each turn as JSON, for a front end, the snippet under `snippet`.
 

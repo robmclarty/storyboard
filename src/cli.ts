@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { runTurn, type Shown } from './flow.js';
+import type { Read } from './brief/index.js';
+import { runTurn, type Request, type Shown } from './flow.js';
 import { openModels, settingsOf, type Models, type Settings } from './models/index.js';
+import { promptFor, type Ask, type Reply, type Terminal } from './prompt.js';
 
 /** Where the CLI reads and writes: stdout for what was asked for, stderr for usage problems and errors. */
 export type Io = {
@@ -11,6 +13,12 @@ export type Io = {
   readonly stderr: (text: string) => void;
   /** Everything piped in on stdin, or nothing when nothing was. */
   readonly stdin: () => Promise<string>;
+  /**
+   * Asks the person for one line under a prompt, and gives it, or null at the end of input. It's
+   * here only when stdin and stdout are both a terminal, so its presence is how the CLI knows it
+   * may prompt, and nothing is piped in when it is.
+   */
+  readonly ask?: Ask;
   readonly env: Readonly<Record<string, string | undefined>>;
   /** The folder the command runs in, which is the project unless `--dir` names another. */
   readonly cwd: string;
@@ -27,7 +35,7 @@ export type Shell = {
 export const live: Shell = { models: openModels, now: () => new Date().toISOString() };
 
 const USAGE = `Usage:
-  storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept]
+  storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]
   storyboard --help | --version
 `;
 
@@ -35,16 +43,37 @@ const HELP = `storyboard interviews a person broad to narrow, then drafts the in
 map the rest of the toolchain builds from.
 
 ${USAGE}
-storyboard turn runs one turn of the interview for the session <slug>, which is the project
-folder's name unless you give one. Its files are in <project>/.storyboard/<slug>/. Answers come in
-on stdin as a JSON object keyed by the id of what was shown: a question's, or a chunk's while the
-draft plays back. A blank reply to a chunk passes it, and anything else corrects it. With no
-answers, it shows what's waiting again.
+storyboard turn runs the interview for the session <slug>, which is the project folder's name
+unless you give one. Its files are in <project>/.storyboard/<slug>/.
+
+At a terminal it asks: it shows what's waiting, reads each reply as a line, and goes on turn
+after turn until the draft is accepted, a turn can't go on, or you stop with Ctrl-D. Stopping
+loses only the replies typed for the round in hand, and the next storyboard turn shows that
+round again.
+
+  a menu           a number is that option, Enter is the recommended one, and any other text is
+                   your own words
+  an open question type your answer; an empty line shows the recommended answer, and a second
+                   one takes it
+  research         Enter runs it, and skip drafts without it
+  a chunk          Enter passes it, and anything else corrects it
+  the accept       only y or yes accepts; an empty line, or no, stops with nothing accepted,
+                   and anything else corrects the last chunk
+
+An answer is one line. A line ending in \\ carries on to the next, and the lines are joined with
+one space.
+
+Anywhere else it runs one turn and prints what comes next: when stdin or stdout isn't a
+terminal, or with --json, --accept or --no-input. Answers then come in on stdin as a JSON object
+keyed by the id of what was shown: a question's, or a chunk's while the draft plays back. A blank
+reply to a chunk passes it, and anything else corrects it. With no answers, it shows what's
+waiting again.
 
   --dir <project>  the project being planned (default: this folder)
   --json           print what comes next as JSON, for a front end
-  --done           stop asking and draft now
+  --done           stop asking and draft now; at a terminal, for the first turn only
   --accept         write the draft to <project>/keyframes.md, when its check is clean
+  --no-input       never ask, even at a terminal: print what's waiting and exit
 
 It reaches a local model on Ollama, and a frontier model through the provider you choose. It
 reads these settings from the environment:
@@ -61,7 +90,7 @@ reads these settings from the environment:
 claude-cli runs the claude command on your Claude login, with no tools, so it needs no key.
 
 Exit codes:
-  0  success
+  0  success, and an interview stopped at a prompt
   1  the accept was refused: the draft's check isn't clean, or keyframes.md is already there
   2  a usage problem, a missing setting, a turn that can't go on, or an unexpected error
 `;
@@ -81,6 +110,7 @@ type Turn = {
   readonly json: boolean;
   readonly done: boolean;
   readonly accept: boolean;
+  readonly noInput: boolean;
 };
 
 /** Reads the arguments after `turn`, or says what's wrong with them. */
@@ -95,12 +125,13 @@ const turnArgs = (args: readonly string[]): Turn | string => {
         json: { type: 'boolean', default: false },
         done: { type: 'boolean', default: false },
         accept: { type: 'boolean', default: false },
+        'no-input': { type: 'boolean', default: false },
       },
     });
     if (positionals.length > 1) {
       return `turn takes one slug at most, and was given ${positionals.length}: ${positionals.join(' ')}`;
     }
-    return { slug: positionals[0], dir: values.dir, json: values.json, done: values.done, accept: values.accept };
+    return { slug: positionals[0], dir: values.dir, json: values.json, done: values.done, accept: values.accept, noInput: values['no-input'] };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -171,6 +202,57 @@ const textOf = (shown: Shown): string => {
   }
 };
 
+/** What the person sends with one turn: their answers, and whether they said done or accepted. */
+type Said = Pick<Request, 'answers' | 'done' | 'accept'>;
+
+/** A turn that carries nothing but `answers`. */
+const sending = (answers: Said['answers']): Said => ({ answers, done: false, accept: false });
+
+/** What the next turn sends for what the person said at a prompt. Skipping the research is saying done. */
+const saidOf = (reply: Exclude<Reply, { kind: 'stop' }>): Said => {
+  switch (reply.kind) {
+    case 'answers':
+      return sending(reply.answers);
+    case 'accept':
+      return { ...sending({}), accept: true };
+    default:
+      return { ...sending({}), done: true };
+  }
+};
+
+/**
+ * The interview at a terminal: a turn, what it shows asked at a prompt, and the reply sent with
+ * the next turn, until the draft is accepted, no planner is needed, a turn can't go on or the
+ * person stops. Stopping exits 0, or 1 when what they stopped at was a refused accept.
+ */
+const converse = async (
+  terminal: Terminal,
+  first: Said,
+  once: (said: Said) => Promise<Read<Shown>>,
+  fail: (problem: string) => number,
+): Promise<number> => {
+  let said = first;
+  let last: string | undefined;
+  for (;;) {
+    const shown = await once(said);
+    if (!shown.ok) {
+      return fail(shown.problem);
+    }
+    const { value } = shown;
+    if (value.kind === 'accepted' || value.kind === 'no-planner') {
+      terminal.print(`\n${textOf(value)}\n`);
+      return 0;
+    }
+    last = value.kind === 'accept' ? value.id : last;
+    const reply = await promptFor(terminal, value, last);
+    if (reply.kind === 'stop') {
+      terminal.print(value.kind === 'refused' ? '' : 'Stopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n');
+      return value.kind === 'refused' ? 1 : 0;
+    }
+    said = saidOf(reply);
+  }
+};
+
 /** Runs `storyboard turn` with what follows it, and returns its exit code. */
 const turn = async (args: readonly string[], io: Io, shell: Shell): Promise<number> => {
   const parsed = turnArgs(args);
@@ -189,17 +271,24 @@ const turn = async (args: readonly string[], io: Io, shell: Shell): Promise<numb
   if (!settings.ok) {
     return fail(settings.problem);
   }
-  const answers = answersOf(await io.stdin());
+  // It asks only at a terminal, which is what `ask` being there means, and never under a flag
+  // that says one turn: `--json`, `--accept` or `--no-input`. Asking, nothing is piped in.
+  const ask = parsed.json || parsed.accept || parsed.noInput ? undefined : io.ask;
+  const answers = ask === undefined ? answersOf(await io.stdin()) : {};
   if (typeof answers === 'string') {
     return fail(answers);
   }
   const project = resolve(io.cwd, parsed.dir ?? '.');
+  const slug = parsed.slug ?? basename(project);
+  const first: Said = { answers, done: parsed.done, accept: parsed.accept };
+  // The models are opened once and let go once, however many turns the call runs.
   const models = shell.models(settings.value);
+  const once = (said: Said): Promise<Read<Shown>> => runTurn({ models, now: shell.now }, { project, slug, ...said });
   try {
-    const shown = await runTurn(
-      { models, now: shell.now },
-      { project, slug: parsed.slug ?? basename(project), answers, done: parsed.done, accept: parsed.accept },
-    );
+    if (ask !== undefined) {
+      return await converse({ ask, print: io.stdout }, first, once, fail);
+    }
+    const shown = await once(first);
     if (!shown.ok) {
       return fail(shown.problem);
     }

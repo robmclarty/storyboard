@@ -40,8 +40,20 @@ const shell: Shell = {
   now: () => '2026-10-29T12:00:00.000Z',
 };
 
-/** Runs the CLI with `argv`, stdin and the environment given, and collects what it wrote and its exit code. */
-const capture = async (argv: readonly string[], { stdin = '', env = ENV }: { stdin?: string; env?: Io['env'] } = {}) => {
+/** A person at a terminal who types `lines` in order, then ends the input, and every prompt they were asked under. */
+const typing = (...lines: readonly string[]): { readonly ask: NonNullable<Io['ask']>; readonly prompts: string[] } => {
+  const prompts: string[] = [];
+  return {
+    prompts,
+    ask: (prompt) => {
+      prompts.push(prompt);
+      return Promise.resolve(lines[prompts.length - 1] ?? null);
+    },
+  };
+};
+
+/** Runs the CLI with `argv`, stdin and the environment given, at a terminal when `ask` is, and collects what it wrote and its exit code. */
+const capture = async (argv: readonly string[], { stdin = '', env = ENV, ask }: { stdin?: string; env?: Io['env']; ask?: NonNullable<Io['ask']> } = {}) => {
   let stdout = '';
   let stderr = '';
   const io: Io = {
@@ -52,6 +64,7 @@ const capture = async (argv: readonly string[], { stdin = '', env = ENV }: { std
       stderr += text;
     },
     stdin: () => Promise.resolve(stdin),
+    ...(ask === undefined ? {} : { ask }),
     env,
     cwd,
   };
@@ -74,7 +87,9 @@ describe('run', () => {
     const { code, stdout, stderr } = await capture(argv);
     expect(code).toBe(0);
     expect(stdout).toContain('Usage:');
-    expect(stdout).toContain('storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept]');
+    expect(stdout).toContain('storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]');
+    expect(stdout).toContain('--no-input       never ask, even at a terminal');
+    expect(stdout).toContain('A line ending in \\ carries on to the next, and the lines are joined with\none space.');
     expect(stdout).toContain('STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter');
     expect(stdout).toContain('STORYBOARD_FRONTIER_MODEL');
     expect(stdout).toContain('OPENROUTER_API_KEY');
@@ -190,5 +205,55 @@ describe('storyboard turn', () => {
     const models = live.models({ local: { host: 'http://mini.local:11434', model: 'q' }, frontier });
     await models.dispose();
     expect(typeof live.now()).toBe('string');
+  });
+});
+
+describe('storyboard turn at a terminal', () => {
+  test('asks what the first turn shows, and stops at the end of input with exit 0', async () => {
+    const person = typing();
+    const { code, stdout, stderr } = await capture(['turn'], { ask: person.ask });
+    expect([code, stderr]).toEqual([0, '']);
+    expect(person.prompts).toEqual(['Your answer: ']);
+    expect(stdout).toBe(
+      "\nFrame, question 1 of 3 (intake-1):\nWhat is it, and who's it for?\nStopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n",
+    );
+    expect(stdout).not.toContain('on stdin');
+    expect(disposed).toBe(1);
+  });
+
+  test('never reads stdin, since nothing is piped in at a terminal', async () => {
+    const person = typing();
+    expect((await capture(['turn'], { ask: person.ask, stdin: 'not JSON' })).code).toBe(0);
+    expect(person.prompts).toHaveLength(1);
+  });
+
+  test("sends a round's answers as one turn once its last question is answered, and lets the models go once when that turn fails", async () => {
+    const person = typing('A notes app, for me.', 'I stop losing notes.', 'Send a note anywhere.');
+    // The stub engine has no replies, so the turn that takes the answers throws at its first model call.
+    await expect(capture(['turn'], { ask: person.ask })).rejects.toThrow('no canned response');
+    expect(person.prompts).toEqual(['Your answer: ', 'Your answer: ', 'Your answer: ']);
+    expect(disposed).toBe(1);
+  });
+
+  test.each([['--json'], ['--no-input'], ['--accept'], ['--json', '--no-input']])('never asks under %s, and prints what it prints with no terminal', async (...flags) => {
+    const piped = await capture(['turn', ...flags]);
+    await rm(join(cwd, '.storyboard'), { recursive: true, force: true });
+    const person = typing('A notes app.');
+    expect(await capture(['turn', ...flags], { ask: person.ask })).toEqual(piped);
+    expect(person.prompts).toEqual([]);
+  });
+
+  test('with no terminal, a turn with nothing piped in prints what is waiting and exits', async () => {
+    const { code, stdout } = await capture(['turn'], { stdin: '' });
+    expect(code).toBe(0);
+    expect(stdout).toContain('Answer in your own words on stdin, as {"intake-1": "…", "intake-2": "…", "intake-3": "…"}.');
+    expect(stdout).not.toContain('Your answer');
+  });
+
+  test('exits 2 on a done during intake, as it does with no terminal', async () => {
+    const person = typing();
+    const { code, stderr } = await capture(['turn', '--done'], { ask: person.ask });
+    expect([code, person.prompts]).toEqual([2, []]);
+    expect(stderr).toContain("can't come during intake");
   });
 });
