@@ -292,7 +292,8 @@ observations from the log, and none of them is fixed here.
 - **The same miss as before.** The second record's first of four things: "the question that asks
   for a test … was never put to the person". There it was `constraints-limits`.
 - **Not fixed.** The owner asked to be asked before the scheduler changes or a question becomes
-  mandatory.
+  mandatory. Why it keeps happening, and what's proposed, is
+  [its own section](#why-the-constraints-question-keeps-being-the-wrong-one) below.
 
 ### 7. The README's local model and its `echo` examples
 
@@ -344,13 +345,190 @@ Line 19's correction names S1, S2 and S3, and its `"items"` is empty. The flow f
 with a pattern that has no `S` in it (`itemsIn`, `src/flow.ts:110`). Scenarios came after that
 pattern was written.
 
+## Why the constraints question keeps being the wrong one
+
+Two live runs have now asked a constraints question, and neither asked `constraints-never`, the
+one that asks which test would hold each constraint and where it would live. The second redraft
+got `constraints-limits` and this run got `constraints-runs`. Nothing is built here. This section
+says why it happens, as far as the tree and the two logs show, and what could be done. The logs
+record no model's reasoning, so the account of what `phrase` did is inferred from what it was
+sent and what it wrote.
+
+### Four causes, stacked
+
+None of them is in the scheduler or the draft.
+
+1. **Only `phrase` picks the bank question, and nothing tells it broad comes first.**
+   - The scheduler returns a lens and its slots, and no question (`src/scheduler.ts:109-133`).
+   - The flow hands `phrase` every bank question about the round's slots, intake's apart
+     (`src/flow.ts:204`). They arrive in the bank's order, and nothing says the order matters.
+   - The prompt says to "adapt the one that fits best" (`src/models/phrase.ts:35`).
+   - A question's id is its slot and the call (`src/flow.ts:194`), and what `phrase` is told has
+     been asked is each question's text (`src/flow.ts:209`). So nothing, the log included, knows
+     which bank question a slot has had.
+2. **`constraints-never` opens with a question the frame has already asked.**
+   - Its first sentence is "What must it never write, reach or depend on?"
+     (`lenses/intent/questions.md:31`). Intake's third is "What must it never do?"
+     (`lenses/frame/questions.md:22`), and `no-gos-worst` asks it again.
+   - At call 7 the brief held three Clear no-gos (line 7), and `phrase` is sent every slot. Its
+     prompt says "Never ask for what the brief already holds, and never ask a question already
+     asked" (`src/models/phrase.ts:36-37`), which rules that first sentence out.
+   - What's new in the question is its second sentence: "For each, which test would hold the
+     line, and where would that test live?" That makes it two sentences asking three things,
+     against "A question asks one thing, in one sentence" (`src/models/phrase.ts:66`).
+   - `constraints-limits` opens "Besides what it must never do". `constraints-runs`, "Where must
+     it run?", is the only one of the three the brief didn't already answer here, and the slot's
+     Holds lists "where it runs" (`lenses/intent/SKILL.md:18`).
+   - The second redraft had the same shape: three no-gos from intake in the brief, and `phrase`
+     took `constraints-limits`.
+3. **Nothing tells `phrase`, or `interpret`, that a constraint needs its test.**
+   - The slot's Clear line (`lenses/intent/SKILL.md:32-36`) asks for a rule "that a test or a
+     person could check", or "none beyond the no-gos". Only the Holds cell says "how a test would
+     show each".
+   - So "Runs only on my own Mac" was Clear by the line (line 12). The slot's score went to 0,
+     and the intent lens was at its cap of six after call 8, so no second question could come.
+   - The commit that wrote these bank questions, "feat(lenses): ask for testable constraints,
+     concrete forks and ideas", gave the fork a bank entry and a rule in the `phrase` prompt. It
+     gave the testable constraint a bank entry alone. The fork rule held in both live runs:
+     `decisions-4` there and `decisions-7` here each name a real fork. The constraints entry was
+     asked in neither.
+4. **Three of this plan's four constraints never pass through the constraints slot.**
+   - C1 to C3 come from no-gos, a frame slot. Its bank questions (`no-gos-worst`, `no-gos-line`)
+     and its Clear line (`lenses/frame/SKILL.md:47`) never ask for a test.
+   - The draft gives a constraint its `held-by:` only when an answer named its test
+     (`src/models/draft.ts:84-89`), and no answer in the log names one.
+   - A playback chunk is made for what the check finds and for slots nobody asked about
+     (`src/draft.ts:122-133`). An unlinked count is neither, so `constraints 4 · 4 unlinked`
+     raised nothing. Correction 12 only reworded C1.
+
+### Which kind `phrase` chose, where a slot's bank has both
+
+Every slot whose bank holds an open question and a menu, across both runs. "1st" and "2nd" are
+the chosen question's place among the slot's bank questions.
+
+| Run | Slot | Bank, in order | Chosen | What the brief held |
+| --- | --- | --- | --- | --- |
+| This run, call 3 | makes | what (open), kind (menu) | menu, 2nd | nothing |
+| | scope | not (open), near (menu) | open, 1st | nothing |
+| | prior-art | start (menu), borrow (open) | menu, 1st | nothing |
+| | problem | today (open), shape (menu) | open, 1st | nothing |
+| This run, call 6 | rivals | differ (open), weight (menu) | open, 1st | the finding `competitive-1` |
+| This run, call 7 | principles | wins (menu), away (open) | open, 2nd | "Delight over usefulness" |
+| | constraints | never (open), runs (menu), limits (menu) | menu `runs`, 2nd | constraints empty; no-gos held three nevers |
+| | decisions | fork (menu), beat (open) | menu, 1st | the fork rule asks for it |
+| | taste | feel (menu), never (open) | open, 2nd | how it should feel |
+| This run, call 8 | questions | unknown (menu), lean (open) | menu, 1st | nothing |
+| Second redraft, call 2 | makes | | menu, 2nd | "the page", Partial |
+| | scope | | menu, 2nd | nothing |
+| | prior-art | | menu, 1st | nothing |
+| Second redraft, call 3 | problem | | open, 1st | the problem, with no "today" |
+| Second redraft, call 4 | principles | | menu, 1st | two values, no side picked |
+| | constraints | | menu `limits`, 3rd | constraints empty; no-gos held three nevers |
+| | decisions | | menu, 1st | the fork rule asks for it |
+| | taste | | menu, 1st | nothing |
+| Second redraft, call 5 | questions | | open `lean`, 2nd | a fork just left open, with no lean |
+
+What the table shows, and doesn't:
+
+- **"A menu every time" is wrong for both runs.** This run chose the open question five times in
+  ten. The second redraft chose it for problem and for questions.
+- **The second record overstates it.** Its item 1 says `phrase` "chose the menu every time a slot
+  had both". That holds for the five slots it lists, and not for problem or questions in its own
+  table.
+- **"A menu when the brief says a lot" is wrong too.** Here principles and taste went to the open
+  question when the brief already held what their menus ask.
+- **What fits the rows where the brief held something:** `phrase` takes the bank question whose
+  opening the brief doesn't already answer, and passes over one whose opening it holds. That's
+  what its prompt tells it to do. Where the brief held nothing, the rows show no pattern.
+- **Four slots went to a menu in both runs:** makes, prior-art, decisions and constraints.
+  Constraints is the only one of them whose open question opens with something another slot has
+  already been asked.
+
+### What could be done, smallest first
+
+**(a) The `phrase` prompt alone.** One rule beside the decisions rule: a question about
+constraints asks which test would hold the lines the brief already holds, its no-gos and its
+constraints, and where that test would live; it's open, and it recommends a likely test, or "a
+person checks it in review".
+
+- Touches `src/models/phrase.ts` (the prompt and the header comment),
+  `src/models/__tests__/phrase.test.ts`, and the `models` row of `docs/architecture.md`.
+- Risks: the schema can't enforce it, so it only raises the odds. It puts a second slot's name in
+  the edge's prompt.
+- It changes no scheduler code, but it steers one slot to one question, which is close to making
+  that question mandatory. **The owner's call.**
+
+**(b) The bank alone.** Rewrite `constraints-never` as one sentence that asks only for what's
+missing, such as "Which test would hold each thing it must never do, and where would that test
+live?", with a recommendation that names a test or says a person checks it.
+
+- Touches `lenses/intent/questions.md` and `lenses/intent/SKILL.md`. The offline fake asks each
+  slot the bank's first question (`test/helpers/fake-models.ts:72`), so tests that hold the
+  constraints question's text change with it; `src/__tests__/lens.test.ts` names it.
+- Risks: the new wording presumes there are no-gos. It still leaves the choice to `phrase`.
+- An optional second half: tighten the constraints Clear line, so a constraint with neither a
+  named test nor "a person checks it" is Partial. The draft would then carry it as an open
+  Question. That also touches `lenses/intent/rubric.md`, and it changes what `interpret` marks
+  Clear. At the lens's cap it means one more Question in the plan, not another round.
+- The rewording needs nobody's leave. **The Clear line is the owner's call.**
+
+**(c) The wiring names the bank question.** `flow` would hand `phrase` one bank question a slot:
+the next in the bank's order that the slot hasn't had, counted from the follow-ups the brief
+holds about it. This is the second record's item 1.
+
+- Touches `src/flow.ts`, `src/models/phrase.ts` ("adapt the one given"), the `flow` and `models`
+  rows of `docs/architecture.md`, `lenses/README.md` and the fake's comment.
+- Risks: the bank's order becomes load-bearing. This run would have got `principles-wins` and
+  `taste-feel` when the brief already held those halves, where `phrase`'s own choices,
+  `principles-away` and `taste-never`, were the better ones. With six questions a lens, an intent
+  slot's second bank question is still never reached. And it would not have linked C1 to C3
+  unless (b) rewords the question.
+- It needs no change to `src/scheduler.ts`, but it changes what a turn asks and makes the bank's
+  first question the one asked. **The owner's call.**
+
+**(d) A playback chunk for constraints nothing holds.** `draft`, the wiring module, would add one
+chunk beside the two it makes now: it lists each Constraint with no `held-by:` and asks which a
+test could hold, what the test would be called and where it would live. A reply is a correction,
+so the path that exists, through `interpret` and the redraft, gives the item its pointer, marked
+`(new)`. A blank reply passes it.
+
+- Touches `src/draft.ts` and its tests, the `draft` row of `docs/architecture.md`, and
+  `skills/storyboard/SKILL.md`, which names the chunks that can come last.
+- Risks: it's a prompt and no gate, and it adds a chunk to every plan with constraints. It must
+  not come back once it's passed. Not looked into: whether the list should come from the drafted
+  items or from the check's counts, and whether Scenarios, `3 · 3 unlinked` here, should get the
+  same.
+- It isn't new: the sketch already says an unlinked count "becomes one playback chunk", and the
+  first record and the second record's item 7 both asked for it. It changes no scheduler code
+  and makes no question mandatory. It is new behaviour in the playback, so **the owner's call.**
+
+### The one recommended
+
+(b)'s rewording and (d) together, with (a) as an optional one-line companion, and (c) left for
+the owner.
+
+- (d) is the only one that doesn't rest on `phrase`'s choice, and the only one that reaches the
+  constraints that come from no-gos, which were three of the four here.
+- (b) removes the reason `phrase` passes the question over, for a few lines of lens content.
+- (c) costs the most, and this run's evidence cuts against it.
+
+One gap none of them closes on its own: no-gos land in Constraints but belong to the frame lens,
+so no bank asks for their test. Only (d), or (b)'s wording about "each thing it must never do",
+reaches them. And with no repo to read, the interview is the only source of a `held-by:`: the
+sketch's resolved question gives the candidates to a repo reading, which a new project doesn't
+have.
+
+The question for the owner: should storyboard reword `constraints-never` and add a playback chunk
+that asks what holds each unlinked constraint, leaving the scheduler and `phrase`'s choice of
+question as they are, or do you want the wiring to name the bank question?
+
 ## What's next
 
 - **Another live run.** The fixes on this branch are prompt wording, and their tests pin the
   wording and what is sent, not what a model writes. Only a live run shows whether they hold.
-- **Two proposals wait on the owner.** The interactive turn at the terminal, written up in
-  [its spec](../specs/interactive_turn.md), and asking intake again when an answer says nothing
-  (miss 0).
+- **Three proposals wait on the owner.** The interactive turn at the terminal, written up in
+  [its spec](../specs/interactive_turn.md); asking intake again when an answer says nothing
+  (miss 0); and the constraints question, in the section above.
 - **One of the sketch's open questions is in play.** With `rivals` in the Intent, a difference
   names the thing and carries no source, so until `research.md` exists (build step 4) only the
   log and `brief.md` trace it back to its finding. That runs into "How does an item drawn from a
