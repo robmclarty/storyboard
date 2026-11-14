@@ -82,6 +82,25 @@ const due = (change: Partial<Due> = {}): Due => {
 /** The heading of the last chunk, which names the open slots no question asked about. */
 const UNREACHED = "## What the interview didn't reach";
 
+/** The heading of the chunk that asks what holds each Constraint nothing holds. */
+const UNHELD = '## Constraints nothing holds';
+
+/** What that chunk says before its list. */
+const ASK = [
+  'No test holds these, and nobody has said a person checks them in review. For each, say which',
+  'test could hold it, what the test would be called and where it would live, or that a person',
+  'checks it. A blank reply leaves them as they are.',
+];
+
+/** A Constraint as the model drafts it, held by nothing unless it says what holds it. */
+const constraint = (slug: string, text: string, heldBy: readonly ({ kind: 'review' } | { kind: 'file'; path: string; text: string | null })[] | null = null) => ({
+  section: 'constraints',
+  slug,
+  text,
+  because: null,
+  heldBy,
+});
+
 let project = '';
 let store: Store;
 
@@ -178,6 +197,7 @@ describe('draftPlan', () => {
     const previous = [
       "# notes\n\n## Intent\n\nNotes.\n\nWhat's wrong or missing?",
       "## What keyframes check found\n\nThis draft can't be accepted.\n\nWhat's wrong or missing?",
+      `${UNHELD}\n\n${ASK.join('\n')}\n\n- C1 (no-writes)\n\nWhat's wrong or missing?`,
       `${UNREACHED}\n\n- ideas: What might come later\n\nWhat's wrong or missing?`,
     ];
     valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due({ previous })));
@@ -185,6 +205,8 @@ describe('draftPlan', () => {
     expect(before).toContain('## Intent\n\nNotes.');
     expect(before).not.toContain('keyframes check found');
     expect(before).not.toContain("didn't reach");
+    expect(before).not.toContain('nothing holds');
+    expect(before).not.toContain('C1 (no-writes)');
   });
 
   test('a statement of done the model lifts as a Scenario is staged as S1', async () => {
@@ -223,6 +245,43 @@ describe('draftPlan', () => {
     expect(staged).toContain('- **C2 (small-payloads)**: A sync payload stays under 64 KiB.\n  - held-by: review\n');
     expect(await check(store.staged)).toMatchObject({ kind: 'checked', exit: 0, errors: 0, warnings: 0 });
     expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith('## What keyframes check found'))).toBe(false);
+    expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith(UNHELD))).toBe(false);
+  });
+
+  test('each Constraint nothing holds is listed by its ID and slug in a chunk that asks what would hold it, before what the interview didn\'t reach', async () => {
+    const { models } = drafting({
+      intent: 'Notes get lost between devices.',
+      items: [
+        constraint('No lockup!', 'It never locks up the system.'),
+        constraint('one-writer', 'Only the sync worker writes to the database.', [{ kind: 'file', path: 'test/writes.test.ts', text: null }]),
+        constraint('small-payloads', 'A sync payload stays under 64 KiB.', [{ kind: 'review' }]),
+        constraint('offline', 'It works with no network.'),
+        { section: 'scenarios', slug: 'offline-edit', text: 'Someone edits a note on a plane, and it syncs once they land.', because: null, heldBy: null },
+      ],
+      open: [],
+    });
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const chunks = event.kind === 'drafted' ? event.chunks : [];
+    expect(chunks.slice(-2).map((chunk) => chunk.split('\n')[0])).toEqual([UNHELD, UNREACHED]);
+    expect(chunks.at(-2)).toBe([UNHELD, '', ...ASK, '', '- C1 (no-lockup)', '- C4 (offline)', '', "What's wrong or missing?"].join('\n'));
+    // The check passes an unlinked constraint, so the chunk can't be made from what the check found.
+    expect(await check(store.staged)).toMatchObject({ kind: 'checked', exit: 0 });
+    const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
+    expect(staged).toContain('- **C1 (no-lockup)**: It never locks up the system.\n');
+    expect(staged).toContain('- **C4 (offline)**: It works with no network.\n');
+  });
+
+  test('a draft with no Constraints has no such chunk, and a list too long for one chunk goes over several of 30 lines at most, the first opening with the ask', async () => {
+    const none = drafting({ intent: 'Notes.', items: [], open: [] });
+    const without = valueOf(await draftPlan({ models: none.models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    expect(without.kind === 'drafted' && without.chunks.some((chunk) => chunk.startsWith(UNHELD))).toBe(false);
+    const many = drafting({ intent: 'Notes.', items: Array.from({ length: 40 }, (_, index) => constraint(`limit-${index + 1}`, `Limit ${index + 1} holds.`)), open: [] });
+    const event = valueOf(await draftPlan({ models: many.models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const unheld = event.kind === 'drafted' ? event.chunks.filter((chunk) => chunk.startsWith(UNHELD)) : [];
+    expect(unheld.length).toBeGreaterThan(1);
+    expect(unheld.every((chunk) => chunk.split('\n').length <= 30 && chunk.endsWith("What's wrong or missing?"))).toBe(true);
+    expect(unheld[0]).toContain(ASK.join('\n'));
+    expect(unheld.flatMap((chunk) => chunk.match(/^- C\d+ \(limit-\d+\)$/gm) ?? [])).toHaveLength(40);
   });
 
   test('a constraint whose answer named a test but no file is staged unlinked, with the name in its text', async () => {
@@ -231,10 +290,11 @@ describe('draftPlan', () => {
       items: [{ section: 'constraints', slug: 'no-writes', text: 'The check writes nothing, as its "writes nothing" test shows.', because: null, heldBy: null }],
       open: [],
     });
-    valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
     const staged = await readFile(join(store.staged, 'keyframes.md'), 'utf8');
     expect(staged).toContain('- **C1 (no-writes)**: The check writes nothing, as its "writes nothing" test shows.\n');
     expect(staged).not.toContain('held-by:');
+    expect(event.kind === 'drafted' && event.chunks.find((chunk) => chunk.startsWith(UNHELD))).toContain('- C1 (no-writes)\n');
   });
 
   test('passes a refusal from the model on, and stages nothing', async () => {

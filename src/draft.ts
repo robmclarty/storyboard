@@ -1,5 +1,5 @@
 import type { Brief, Read } from './brief/index.js';
-import { cutPlayback, emitKeyframes, type Draft } from './emit/index.js';
+import { cutPlayback, emitKeyframes, unheldConstraints, type Draft } from './emit/index.js';
 import { check, type Verdict } from './keyframes.js';
 import type { Lens } from './lens.js';
 import type { Drafted, Drafting, Models } from './models/index.js';
@@ -9,7 +9,11 @@ import type { Event, Next } from './turn.js';
 // Drafting: the frontier model writes the plan as data, the core's emitter writes the file, the
 // store stages it, and `keyframes check --strict` reads it there (D2 (draft-as-data), D3
 // (staged-draft)). A draft that fails goes back to the model once with the findings, and whatever
-// still fails is played back as a chunk of its own, never hidden (D4 (clean-to-accept)). The model
+// still fails is played back as a chunk of its own, never hidden (D4 (clean-to-accept)). A drafted
+// Constraint with no `held-by:` is listed in a chunk that asks what holds it, since `keyframes
+// check` passes an unlinked constraint and nothing else would ask: the first live interview with
+// research was accepted at `constraints 4 · 4 unlinked`, three of the four from no-gos, which no
+// bank question asks a test for, and the second keyframes redraft recorded the same. The model
 // is offered only the open slots the interview asked about, and an open slot it never asked about
 // is named in a last chunk of its own, so the person can add to it (D9 (unasked-stays-open)). Every
 // file a draft points at is marked `(new)`, since the draft reads nothing of the project, and the
@@ -31,16 +35,22 @@ export type Drafter = {
 /** The heading of the chunk that plays back what `keyframes check` found. */
 const FOUND = '## What keyframes check found';
 
+/** The heading of the chunk that asks what holds each Constraint nothing holds. */
+const UNHELD = '## Constraints nothing holds';
+
 /** The heading of the chunk that names the open slots no question asked about. */
 const UNREACHED = "## What the interview didn't reach";
 
 /** The question every playback chunk ends with, as the cutter writes it. */
 const ENDING = /\n*What's wrong or missing\?\s*$/;
 
-/** The draft a playback came from, as text: its chunks without their question, without what the check found and what the interview didn't reach. */
+/** The headings of the chunks that aren't the draft's own text. */
+const ASIDES = [FOUND, UNHELD, UNREACHED];
+
+/** The draft a playback came from, as text: its chunks without their question, without what the check found, the constraints nothing holds and what the interview didn't reach. */
 const textOf = (chunks: readonly string[]): string =>
   chunks
-    .filter((chunk) => !chunk.startsWith(FOUND) && !chunk.startsWith(UNREACHED))
+    .filter((chunk) => !ASIDES.some((heading) => chunk.startsWith(heading)))
     .map((chunk) => chunk.replace(ENDING, ''))
     .join('\n\n');
 
@@ -80,18 +90,22 @@ const draftOf = (name: string, drafted: Drafted, drafting: Drafting): Draft => (
   open: drafted.open.map(({ slot, slug, text, from }) => ({ slug, text, lean: leanOf(drafting, slot, from) })),
 });
 
-/** One draft: drafted, emitted, staged and checked. */
-const once = async (drafter: Drafter, drafting: Drafting): Promise<Read<{ readonly text: string; readonly verdict: Verdict }>> => {
+/** One draft: drafted, emitted, staged and checked, with the Constraints in it that nothing holds. */
+const once = async (
+  drafter: Drafter,
+  drafting: Drafting,
+): Promise<Read<{ readonly text: string; readonly verdict: Verdict; readonly unheld: readonly string[] }>> => {
   const drafted = await drafter.models.draft(drafting);
   if (!drafted.ok) {
     return drafted;
   }
-  const text = emitKeyframes(draftOf(drafter.name, drafted.value, drafting));
+  const draft = draftOf(drafter.name, drafted.value, drafting);
+  const text = emitKeyframes(draft);
   if (!text.ok) {
     return { ok: false, problem: `the draft didn't emit: ${text.problem}` };
   }
   const dir = await drafter.store.stage(text.value);
-  return dir.ok ? { ok: true, value: { text: text.value, verdict: await check(dir.value) } } : dir;
+  return dir.ok ? { ok: true, value: { text: text.value, verdict: await check(dir.value), unheld: unheldConstraints(draft) } } : dir;
 };
 
 /** Whether a verdict lets the draft be accepted: checked, with no error and, under `--strict`, no warning. */
@@ -122,6 +136,28 @@ const foundLines = (verdict: Verdict): readonly string[] =>
 const foundChunks = (verdict: Verdict): readonly string[] =>
   clean(verdict) ? [] : cutPlayback([FOUND, '', ...foundLines(verdict)].join('\n'));
 
+/**
+ * The chunk that lists each Constraint nothing holds and asks what would, or none when each is held.
+ * Its text says only which constraints they are, so a redraft that leaves the list as it was leaves
+ * the chunk as it was, and a chunk that didn't change isn't played again: once passed, it comes
+ * back only when the list changes. The ask comes before the list, so a list cut over several
+ * chunks still opens with it.
+ */
+const unheldChunks = (unheld: readonly string[]): readonly string[] =>
+  unheld.length === 0
+    ? []
+    : cutPlayback(
+        [
+          UNHELD,
+          '',
+          'No test holds these, and nobody has said a person checks them in review. For each, say which',
+          'test could hold it, what the test would be called and where it would live, or that a person',
+          'checks it. A blank reply leaves them as they are.',
+          '',
+          ...unheld.map((constraint) => `- ${constraint}`),
+        ].join('\n'),
+      );
+
 /** The chunk that names each open slot no question asked about and what it holds, or none when every open slot was asked about. */
 const unreachedChunks = ({ open }: Due): readonly string[] => {
   const unreached = open.filter((each) => each.asked.length === 0);
@@ -134,8 +170,9 @@ const unreachedChunks = ({ open }: Due): readonly string[] => {
 
 /**
  * Drafts the plan for the session as it stands, and gives the event the core takes: the draft cut
- * into playback chunks, with what the check found after them when it isn't clean, and last the open
- * slots the interview didn't reach, when there are any. A draft that fails its check goes back to
+ * into playback chunks, with what the check found after them when it isn't clean, then the
+ * Constraints nothing holds, when there are any, and last the open slots the interview didn't
+ * reach, when there are any. A draft that fails its check goes back to
  * the model once, given the failing draft and the findings.
  */
 export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promise<Read<Event>> => {
@@ -150,7 +187,7 @@ export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promi
   if (!final.ok) {
     return final;
   }
-  const chunks = [...cutPlayback(final.value.text), ...foundChunks(final.value.verdict), ...unreachedChunks(due)];
+  const chunks = [...cutPlayback(final.value.text), ...foundChunks(final.value.verdict), ...unheldChunks(final.value.unheld), ...unreachedChunks(due)];
   return { ok: true, value: { kind: 'drafted', chunks } };
 };
 

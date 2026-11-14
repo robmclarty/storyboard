@@ -258,6 +258,24 @@ const itemLines = (id: string, slug: string, { text, because, heldBy, paths }: I
 ];
 
 /**
+ * Each section that has an item, in keyframes' order, with the ID and the slug every item in it is
+ * written under: IDs count from 1 in each section, every slug is unique in the plan, and the open
+ * slots come last among the Questions.
+ */
+const named = (draft: Draft) => {
+  const taken = new Set<string>();
+  return SECTIONS.flatMap(({ section, heading, letter, noun }) => {
+    const items = [...draft.items.filter((item) => item.section === section), ...(section === 'questions' ? draft.open.map(asQuestion) : [])];
+    const written = items.map((item, index) => {
+      const slug = unique(slugOf(item.slug) || noun, taken);
+      taken.add(slug);
+      return { id: `${letter}${index + 1}`, slug, item };
+    });
+    return written.length === 0 ? [] : [{ section, heading, items: written }];
+  });
+};
+
+/**
  * Writes a draft as `keyframes.md`: its name, its Intent, then each section that has an item, in
  * keyframes' order. IDs count from 1 in each section, every slug is lowercase words joined by
  * hyphens and unique in the plan, and the open slots come last among the Questions. A draft with
@@ -270,19 +288,16 @@ export const emitKeyframes = (draft: Draft): Read<string> => {
   if (problem !== undefined) {
     return { ok: false, problem };
   }
-  const taken = new Set<string>();
-  const sections = SECTIONS.flatMap(({ section, heading, letter, noun }) => {
-    const items = [...draft.items.filter((item) => item.section === section), ...(section === 'questions' ? draft.open.map(asQuestion) : [])];
-    if (items.length === 0) {
-      return [];
-    }
-    const lines = items.flatMap((item, index) => {
-      const slug = unique(slugOf(item.slug) || noun, taken);
-      taken.add(slug);
-      return itemLines(`${letter}${index + 1}`, slug, item);
-    });
-    return ['', `## ${heading}`, '', ...lines];
-  });
+  const sections = named(draft).flatMap(({ heading, items }) => ['', `## ${heading}`, '', ...items.flatMap(({ id, slug, item }) => itemLines(id, slug, item))]);
   const lines = [`# ${words(draft.name).join(' ')}`, '', '## Intent', '', ...intentLines(draft.intent), ...sections];
   return { ok: true, value: `${lines.join('\n')}\n` };
 };
+
+/**
+ * The Constraints of a draft that nothing holds, each as the ID and slug `emitKeyframes` writes it
+ * under, such as `C1 (one-writer)`: those with no `held-by:` line. One held by review counts as held.
+ */
+export const unheldConstraints = (draft: Draft): readonly string[] =>
+  named(draft)
+    .filter(({ section }) => section === 'constraints')
+    .flatMap(({ items }) => items.filter(({ item }) => item.heldBy === undefined).map(({ id, slug }) => `${id} (${slug})`));

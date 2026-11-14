@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { emitKeyframes, type Draft } from '../index.js';
+import { emitKeyframes, unheldConstraints, type Draft } from '../index.js';
 
 type Item = Draft['items'][number];
 type Pointer = NonNullable<Item['heldBy']>[number];
@@ -297,5 +297,33 @@ describe('emitKeyframes writes a draft in keyframes\' usual form', () => {
     ['an open slot with no text', { open: [{ slug: 'appetite', text: ' ', lean: 'A month.' }] }, 'the open question "appetite" has no text'],
   ])('a draft with %s is refused', (_name, change, problem) => {
     expect(refused({ ...DRAFT, ...change })).toBe(problem);
+  });
+});
+
+describe('unheldConstraints names the Constraints nothing holds', () => {
+  test('each by the ID and slug it is emitted under, leaving out one held by review or by a file, and every Scenario', () => {
+    const draft: Draft = {
+      ...DRAFT,
+      open: [],
+      items: [
+        item('principles', 'offline', 'Offline over synced.'),
+        item('constraints', 'Offline!', 'It works with no network.'),
+        { ...item('constraints', 'one-writer', 'Only the sync worker writes.'), heldBy: [file('test/writes.test.ts', 'one writer', true)] },
+        { ...item('constraints', 'small-payloads', 'A payload stays under 64 KiB.'), heldBy: [REVIEW] },
+        item('constraints', 'no-telemetry', 'It sends no telemetry.'),
+        item('scenarios', 'offline-edit', 'Someone edits a note on a plane, and it syncs once they land.'),
+      ],
+    };
+    const unheld = unheldConstraints(draft);
+    expect(unheld).toEqual(['C1 (offline-2)', 'C4 (no-telemetry)']);
+    const text = emit(draft);
+    for (const constraint of unheld) {
+      expect(text).toContain(`- **${constraint}**: `);
+    }
+  });
+
+  test('a draft whose Constraints are all held, or that has none, names nothing', () => {
+    expect(unheldConstraints({ ...DRAFT, items: [{ ...item('constraints', 'one-writer', 'Only the sync worker writes.'), heldBy: [REVIEW] }] })).toEqual([]);
+    expect(unheldConstraints({ ...DRAFT, items: [item('scenarios', 'offline-edit', 'Someone edits a note, and it syncs.')] })).toEqual([]);
   });
 });

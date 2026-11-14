@@ -15,7 +15,10 @@ import { fakeModels, type FakeModels } from '../helpers/fake-models.js';
 // real `keyframes check --strict` passes (D4 (clean-to-accept), D19 (corrections-as-entries)). Then
 // a draft whose errors survive the one redraft it gets, which the playback shows and the accept
 // refuses, writing nothing, and a draft pointing at a test not yet written, which is accepted with
-// its pointer planned (D10 (pointers-new)). The models are the fake edge; the check is keyframes' own.
+// its pointer planned (D10 (pointers-new)). Last, a draft with constraints nothing holds, which the
+// playback asks about once: a reply that names a test gives the constraint its pointer on the
+// redraft, and the chunk comes back only when its list changed. The models are the fake edge; the
+// check is keyframes' own.
 
 const AT = '2026-10-29T12:00:00.000Z';
 
@@ -76,6 +79,9 @@ const passAll = async (s: Session, models: FakeModels, first: Extract<Shown, { k
   }
   return shown;
 };
+
+/** The heading of the chunk that asks what holds each Constraint nothing holds. */
+const UNHELD = '## Constraints nothing holds';
 
 /** Answers every question shown with a plain answer naming its slots. */
 const answersTo = (shown: Extract<Shown, { kind: 'questions' }>): Readonly<Record<string, string>> =>
@@ -147,7 +153,14 @@ describe('from the last asking round to an accepted keyframes.md', () => {
     expect(redraft?.corrections).toEqual([{ chunk: correctedChunk, text: 'D1 is wrong: it is one SQLite file, not a file each.', items: ['D1'] }]);
   });
 
-  test('plays back only the chunk that changed', () => {
+  test('asks once what holds the constraints, the one from the no-go among them, since nothing holds either', () => {
+    const unheld = firstDraft.filter((chunk) => chunk.startsWith(UNHELD));
+    expect(unheld).toHaveLength(1);
+    expect(unheld[0]).toMatch(/\n\n- C1 \(no-gos-1\)\n- C2 \(constraints-1\)\n\nWhat's wrong or missing\?$/);
+    expect(played.filter((chunk) => chunk.text.startsWith(UNHELD))).toHaveLength(1);
+  });
+
+  test('plays back only the chunk that changed, and not the constraints nothing holds, passed and still the same list', () => {
     const replayed = played.slice(firstDraft.length);
     expect(replayed).toHaveLength(1);
     expect(replayed[0]?.text).toContain('Notes live in one SQLite file, not one file each.');
@@ -275,5 +288,103 @@ describe('a draft that points at what isn\'t built yet', () => {
     expect(plan).toContain('  - held-by: file:test/writes.test.ts#"only the sync worker writes" (new)\n');
     expect(plan).toContain('## Scenarios\n\n- **S1 (find-fast)**: Someone types a word, and the note shows in two seconds.\n  - held-by: review\n');
     expect(await check(s.dir())).toEqual({ kind: 'checked', exit: 0, errors: 0, warnings: 0, notes: 0, findings: [] });
+  });
+});
+
+/** A constraint as the model drafts it, held by nothing unless it says what holds it. */
+const constraint = (slug: string, text: string, heldBy: Drafted['items'][number]['heldBy'] = null): Drafted['items'][number] => ({
+  section: 'constraints',
+  slug,
+  text,
+  because: null,
+  heldBy,
+});
+
+/** A draft of `items` and nothing open. */
+const draftOf = (...items: Drafted['items']): Drafted => ({ intent: 'A notes app for one person, kept on their laptop.', items, open: [] });
+
+const NO_NETWORK = constraint('no-network', 'It never sends a note off the laptop.');
+const ONE_FILE = constraint('one-file', 'Every note lives in one SQLite file.');
+const HELD = constraint('no-network', 'It never sends a note off the laptop.', [{ kind: 'file', path: 'test/network.test.ts', text: 'sends nothing' }]);
+
+describe('a draft with constraints nothing holds', () => {
+  const s = session();
+
+  beforeEach(() => s.open());
+  afterEach(() => s.close());
+
+  /** Passes each chunk until the one that asks what holds the constraints, and gives it. */
+  const toUnheld = async (models: FakeModels, first: Extract<Shown, { kind: 'chunk' }>): Promise<Extract<Shown, { kind: 'chunk' }>> => {
+    let chunk = first;
+    while (!chunk.text.startsWith(UNHELD)) {
+      chunk = shownAs('chunk', await s.call(models, { answers: { [chunk.id]: '' } }));
+    }
+    return chunk;
+  };
+
+  /** Corrects the chunk that asks what holds the constraints with `said`, then passes the one chunk after it, the last of that playback, and gives what the redraft shows. */
+  const correcting = async (models: FakeModels, unheld: Extract<Shown, { kind: 'chunk' }>, said: string): Promise<Shown> => {
+    const last = shownAs('chunk', await s.call(models, { answers: { [unheld.id]: said } }));
+    expect(last.text.startsWith("## What the interview didn't reach")).toBe(true);
+    expect(last.place).toBe(last.of);
+    return valueOf(await s.call(models, { answers: { [last.id]: '' } }));
+  };
+
+  /** Passes every chunk from `first` on, and gives the chunks played, `first` among them. */
+  const passing = async (models: FakeModels, first: Shown): Promise<readonly string[]> => {
+    const texts: string[] = [];
+    let shown = first;
+    while (shown.kind === 'chunk') {
+      texts.push(shown.text);
+      shown = valueOf(await s.call(models, { answers: { [shown.id]: '' } }));
+    }
+    expect(shown.kind).toBe('accept');
+    return texts;
+  };
+
+  test('a reply naming a test and its file is a correction, the redraft gives the constraint its pointer, marked (new), and the chunk comes back with the one still unheld', async () => {
+    const models = fakeModels({ draft: [draftOf(NO_NETWORK, ONE_FILE), draftOf(HELD, ONE_FILE)] });
+    const unheld = await toUnheld(models, shownAs('chunk', await draftWith(s, models)));
+    expect(unheld.text).toMatch(/\n\n- C1 \(no-network\)\n- C2 \(one-file\)\n\nWhat's wrong or missing\?$/);
+    const said = 'C1: a test called "sends nothing" in test/network.test.ts.';
+    const replayed = await passing(models, await correcting(models, unheld, said));
+    expect(models.calls.draft[1]?.corrections).toEqual([{ chunk: unheld.text, text: said, items: ['C1'] }]);
+    expect(models.calls.draft[1]?.previous).not.toContain('nothing holds');
+    expect(replayed.map((text) => text.split('\n')[0])).toEqual(['## Constraints', UNHELD]);
+    expect(replayed[0]).toContain('  - held-by: file:test/network.test.ts#"sends nothing" (new)\n');
+    expect(replayed[1]).toMatch(/\n\n- C2 \(one-file\)\n\nWhat's wrong or missing\?$/);
+    expect(replayed[1]).not.toContain('C1');
+    const accepted = shownAs('accepted', await s.call(models, { accept: true }));
+    expect(await readFile(accepted.path, 'utf8')).toContain('  - held-by: file:test/network.test.ts#"sends nothing" (new)\n');
+  });
+
+  test('once passed, the chunk stays passed through a redraft that leaves its list as it was', async () => {
+    const reworded = constraint('no-network', 'It never sends a note, or any part of one, off the laptop.');
+    const models = fakeModels({ draft: [draftOf(NO_NETWORK, ONE_FILE), draftOf(reworded, ONE_FILE)] });
+    const first = shownAs('chunk', await draftWith(s, models));
+    // The Constraints chunk is corrected and every other chunk passed, the one asking what holds them among them.
+    let shown: Shown = first;
+    let passed = 0;
+    while (shown.kind === 'chunk' && models.calls.draft.length === 1) {
+      const corrects = shown.text.startsWith('## Constraints\n');
+      passed += shown.text.startsWith(UNHELD) ? 1 : 0;
+      shown = valueOf(await s.call(models, { answers: { [shown.id]: corrects ? 'C1 should say any part of a note too.' : '' } }));
+    }
+    expect(passed).toBe(1);
+    const replayed = await passing(models, shown);
+    expect(replayed.map((text) => text.split('\n')[0])).toEqual(['## Constraints']);
+    const chunks = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? [entry.chunks] : []));
+    expect(chunks).toHaveLength(2);
+    expect(chunks[1]?.filter((chunk) => chunk.startsWith(UNHELD))).toEqual(chunks[0]?.filter((chunk) => chunk.startsWith(UNHELD)));
+  });
+
+  test('a redraft that leaves every constraint held drops the chunk', async () => {
+    const models = fakeModels({ draft: [draftOf(NO_NETWORK), draftOf({ ...NO_NETWORK, heldBy: [{ kind: 'review' }] })] });
+    const unheld = await toUnheld(models, shownAs('chunk', await draftWith(s, models)));
+    const replayed = await passing(models, await correcting(models, unheld, 'A person checks C1 in review.'));
+    expect(replayed.map((text) => text.split('\n')[0])).toEqual(['## Constraints']);
+    expect(replayed[0]).toContain('  - held-by: review\n');
+    const last = (await s.log()).findLast((entry) => entry.kind === 'drafted');
+    expect(last?.kind === 'drafted' && last.chunks.some((chunk) => chunk.startsWith(UNHELD))).toBe(false);
   });
 });

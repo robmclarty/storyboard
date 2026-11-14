@@ -522,6 +522,9 @@ The question for the owner: should storyboard reword `constraints-never` and add
 that asks what holds each unlinked constraint, leaving the scheduler and `phrase`'s choice of
 question as they are, or do you want the wiring to name the bank question?
 
+**2026-11-13.** The owner approved (b)'s rewording and (d), and both are built. (a), (c) and
+(b)'s Clear line are not, and the scheduler is as it was.
+
 ## What's next
 
 - **Another live run.** The fixes on this branch are prompt wording, and their tests pin the
@@ -529,6 +532,8 @@ question as they are, or do you want the wiring to name the bank question?
 - **Three proposals wait on the owner.** The interactive turn at the terminal, written up in
   [its spec](../specs/interactive_turn.md); asking intake again when an answer says nothing
   (miss 0); and the constraints question, in the section above.
+- **2026-11-13: the constraints question is answered.** The owner approved (b)'s rewording and
+  (d), and both are built, so two proposals wait. Only a live run shows whether they hold.
 - **One of the sketch's open questions is in play.** With `rivals` in the Intent, a difference
   names the thing and carries no source, so until `research.md` exists (build step 4) only the
   log and `brief.md` trace it back to its finding. That runs into "How does an item drawn from a
