@@ -52,10 +52,19 @@ tools, so the model can only answer and never reads the project. The one excepti
 whose calls get the CLI's `WebSearch` and `WebFetch` and nothing that reads a file:
 
 ```bash
-export STORYBOARD_LOCAL_MODEL=qwen3.6:35b
-export OLLAMA_HOST=mini.local
+export STORYBOARD_LOCAL_MODEL=qwen3:4b-instruct
+export OLLAMA_HOST=127.0.0.1:11434
 export STORYBOARD_FRONTIER_MODEL=opus
 ```
+
+The local model can be small. So far it does one small job: it reads intake's three answers into
+the work's kind and size, a pick from two short lists. Every question and the draft come from the
+frontier model. A local model that fills most of the machine's memory buys nothing here and can
+lock the machine up: `qwen3.6:35b`, about 23 GB, froze a 32 GB Mac.
+
+`OLLAMA_HOST` is always needed, since storyboard assumes no host. `127.0.0.1:11434` is Ollama on
+this machine. When Ollama runs on another one, name it, such as `mini.local`; the port is 11434
+unless you give one.
 
 `STORYBOARD_FRONTIER_PROVIDER` chooses another provider, and `STORYBOARD_FRONTIER_MODEL` then
 takes that provider's ids:
@@ -71,7 +80,24 @@ JSON object keyed by the ids it showed, and shows the next round:
 
 ```bash
 storyboard turn
-echo '{"intake-1": "A notes app, for me alone.", "intake-2": "…", "intake-3": "…"}' | storyboard turn
+storyboard turn <<'ANSWERS'
+{"intake-1": "A notes app, for me alone.", "intake-2": "I've stopped losing notes, and it's worth a week.", "intake-3": "It mustn't send a note off my machine."}
+ANSWERS
+```
+
+Answer in your own words. Whatever you send is taken as your answer, so a placeholder left in
+goes into the interview as it stands, and the questions that follow are asked about nothing. The
+heredoc is quoted, as `'ANSWERS'`, so the shell leaves the text alone: an apostrophe in an answer
+would end a single-quoted `echo '{...}'` early. Inside the JSON, only a double quote or a
+backslash in an answer needs a backslash before it.
+
+A later round's questions have ids such as `done-4`. A menu's answer is the option's text, or
+your own words when no option fits. A question left out is one you skipped:
+
+```bash
+storyboard turn <<'ANSWERS'
+{"done-4": "It runs on its own when I start a session, with no setup each time"}
+ANSWERS
 ```
 
 Once the frame is through, a call stops to say storyboard is about to look on the web for what
@@ -81,7 +107,18 @@ doesn't run yet, and the interview goes on without it.
 
 When nothing is worth asking, or you pass `--done`, it drafts `keyframes.md` and plays it back a
 chunk at a time. Reply under the chunk's id: a blank reply passes it, and anything else corrects
-it. Corrections are redrafted after the last chunk, and only the chunks that changed come back.
+it. Corrections are redrafted after the last chunk, and only the chunks that changed come back:
+
+```bash
+storyboard turn <<'ANSWERS'
+{"chunk-1": ""}
+ANSWERS
+
+storyboard turn <<'ANSWERS'
+{"chunk-2": "C1 should read: it never slows my machine down or locks it up."}
+ANSWERS
+```
+
 Once a playback ends with nothing corrected, `storyboard turn --accept` writes `keyframes.md` to
 the project, and never over one that's there. Then it prints keyframes' agent snippet, to paste
 into `AGENTS.md` or whatever file your agents read, so they read the plan from the first commit.
