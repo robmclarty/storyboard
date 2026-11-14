@@ -152,5 +152,10 @@ or settles what it left open, in these places:
 - **The log is the same as the JSON path's**, `call` numbers included, since each pass of the
   loop is one call of `runTurn`: `test/e2e/interview.test.ts` drives one interview both ways and
   compares the two logs whole.
+- **A typed answer that says nothing is asked again.** The page's "What stays the same" says
+  "…" typed at a prompt is still an answer. Since 2026-11-13 the flow refuses a round in which
+  an answer to a question has no letter or digit, so the prompt asks that question again with
+  the note "That says nothing, and an answer needs words." rather than send it. Enter is as it
+  was, and a reply to a chunk is never held to it.
 - **Not tried at a real terminal by a person yet.** The tests drive `prompt` and the CLI on
   scripted lines. The bin's line reader, with Ctrl-C and Ctrl-D, is checked by hand.

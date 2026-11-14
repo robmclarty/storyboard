@@ -187,6 +187,16 @@ describe('storyboard turn', () => {
     expect(stderr).toBe("storyboard: no questions are waiting for answers, so these can't be taken: intake-1\n");
   });
 
+  test('exits 2 on an answer that says nothing, as an error under --json, and the round still waits', async () => {
+    const waiting = await capture(['turn', '--json']);
+    const { code, stdout, stderr } = await capture(['turn', '--json'], { stdin: '{"intake-1": "A notes app.", "intake-2": "…", "intake-3": "Sync."}' });
+    const problem = 'the answer to intake-2 says nothing: an answer needs words, so nothing was taken, and the same questions are still waiting: intake-1, intake-2, intake-3';
+    expect(code).toBe(2);
+    expect(stderr).toBe(`storyboard: ${problem}\n`);
+    expect(JSON.parse(stdout)).toEqual({ kind: 'error', problem });
+    expect(await capture(['turn', '--json'])).toEqual(waiting);
+  });
+
   test.each([
     [['turn', '--dry'], "Unknown option '--dry'"],
     [['turn', 'one', 'two'], 'turn takes one slug at most, and was given 2: one two'],

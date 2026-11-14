@@ -244,6 +244,37 @@ describe('a call that stops short', () => {
     expect(await kinds()).toEqual(['asked']);
   });
 
+  test('refuses an answer that says nothing before any model is called, logs nothing, and takes the same round with real answers', async () => {
+    const models = fakeModels();
+    const first = await call(models);
+    // The first live run's line 2, but for intake-1: "A … for …" has letters, and no rule tells it from a short real answer.
+    expect(problemOf(await call(models, { answers: { 'intake-1': 'A notes app, for me alone.', 'intake-2': '…', 'intake-3': '...' } }))).toBe(
+      'the answers to intake-2, intake-3 say nothing: an answer needs words, so nothing was taken, and the same questions are still waiting: intake-1, intake-2, intake-3',
+    );
+    expect(problemOf(await call(models, { answers: { 'intake-2': ' ? ' } }))).toBe(
+      'the answer to intake-2 says nothing: an answer needs words, so nothing was taken, and the same questions are still waiting: intake-1, intake-2, intake-3',
+    );
+    expect([models.calls.interpret, models.calls.classify]).toEqual([[], []]);
+    expect(await kinds()).toEqual(['asked']);
+    expect(await call(models)).toEqual(first);
+    const next = await call(models, { answers: INTAKE });
+    expect(next.ok && next.value.kind).toBe('questions');
+    expect(await kinds()).toEqual(['asked', 'answered', 'classified', 'asked']);
+    expect(models.calls.classify[0]?.map((said) => said.answer)).toEqual(Object.values(INTAKE));
+  });
+
+  test('a blank reply to a chunk still passes it, and one with no letter or digit is still a correction', async () => {
+    const models = fakeModels();
+    await call(models);
+    const chunk = await call(models, { answers: INTAKE, done: true });
+    expect(chunk.ok && chunk.value.kind === 'chunk' && chunk.value.id).toBe('chunk-1');
+    const passed = await call(models, { answers: { 'chunk-1': '' } });
+    expect(passed.ok && passed.value.kind === 'chunk' && passed.value.id).toBe('chunk-2');
+    expect((await kinds()).at(-1)).toBe('passed');
+    expect((await call(models, { answers: { 'chunk-2': '?' } })).ok).toBe(true);
+    expect((await log()).at(-1)).toMatchObject({ kind: 'corrected', text: '?' });
+  });
+
   test('refuses "done" during intake', async () => {
     const models = fakeModels();
     await call(models);

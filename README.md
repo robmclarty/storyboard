@@ -90,6 +90,8 @@ line:
   own words when no option fits.
 - **An open question.** Type your answer. An empty line shows the recommended answer, and a
   second one takes it. Intake's questions recommend nothing, so an empty line asks again.
+- **An answer with no words.** An answer to a question with no letter or digit in it, such as
+  `…` or `?`, is asked again.
 - **Research.** Once the frame is through, it says it's about to look on the web for what
   already does this. Enter runs that, which takes a few minutes, and `skip` drafts without it.
 - **A chunk of the draft.** Enter passes it, and anything else corrects it.
@@ -131,9 +133,11 @@ ANSWERS
 ```
 
 At a terminal a call with nothing piped in asks, so `--no-input` is what shows what's waiting
-and exits. Answer in your own words. Whatever you send is taken as your answer, so a placeholder left in
-goes into the interview as it stands, and the questions that follow are asked about nothing. The
-heredoc is quoted, as `'ANSWERS'`, so the shell leaves the text alone: an apostrophe in an answer
+and exits. Answer in your own words. An answer to a question with no letter or digit in it,
+such as `…`, refuses the turn with exit 2: nothing is taken, and the same questions are still
+waiting. Anything else you send is taken as your answer, so a placeholder with words in it, such
+as `A … for …`, goes into the interview as it stands, and the questions that follow are asked
+about nothing. The heredoc is quoted, as `'ANSWERS'`, so the shell leaves the text alone: an apostrophe in an answer
 would end a single-quoted `echo '{...}'` early. Inside the JSON, only a double quote or a
 backslash in an answer needs a backslash before it.
 

@@ -1,3 +1,4 @@
+import { saysNothing } from './brief/index.js';
 import type { Shown } from './flow.js';
 
 // The interactive turn's asking (docs/specs/interactive_turn.md). Given what a turn shows and a
@@ -5,7 +6,9 @@ import type { Shown } from './flow.js';
 // takes: the answers keyed by id, or that they accepted, skipped the research or stopped. It
 // imports no Node API, so the bin gives it the real line reader and a test gives it scripted
 // lines. An answer taken by Enter or by number is the recommendation's or the option's text, word
-// for word, so the log reads exactly as if it had been typed.
+// for word, so the log reads exactly as if it had been typed. A typed answer to a question with no
+// letter or digit in it, such as "…" or "?", is asked again here, since the flow would refuse the
+// turn it was sent with.
 
 /** Asks for one line under `prompt`, and gives it, or null at the end of input. */
 export type Ask = (prompt: string) => Promise<string | null>;
@@ -53,14 +56,28 @@ const line = async (ask: Ask, prompt: string): Promise<string | null> => {
   }
 };
 
-/** An answer in the person's own words, asked for again while the line is empty. */
-const words = async ({ ask, print }: Terminal, prompt: string): Promise<string | null> => {
+/** The note for a typed answer that says nothing, which is asked again rather than sent and refused. */
+const WORDLESS = 'That says nothing, and an answer needs words.';
+
+/** A line typed at a question: empty, or an answer that says something. One with no letter or digit is asked again, with a note. */
+const typed = async ({ ask, print }: Terminal, prompt: string): Promise<string | null> => {
   for (;;) {
     const said = await line(ask, prompt);
+    if (said === null || said === '' || !saysNothing(said)) {
+      return said;
+    }
+    print(`${WORDLESS}\n`);
+  }
+};
+
+/** An answer in the person's own words, asked for again while the line is empty. */
+const words = async (terminal: Terminal, prompt: string): Promise<string | null> => {
+  for (;;) {
+    const said = await typed(terminal, prompt);
     if (said !== '') {
       return said;
     }
-    print('Nothing is recommended here, so it needs your own words.\n');
+    terminal.print('Nothing is recommended here, so it needs your own words.\n');
   }
 };
 
@@ -69,12 +86,12 @@ const open = async (terminal: Terminal, recommended: string | null): Promise<str
   if (recommended === null) {
     return words(terminal, 'Your answer: ');
   }
-  const first = await line(terminal.ask, 'Your own words, or Enter to see a recommended answer: ');
+  const first = await typed(terminal, 'Your own words, or Enter to see a recommended answer: ');
   if (first !== '') {
     return first;
   }
   terminal.print(`Recommended: ${recommended}\n`);
-  const second = await line(terminal.ask, 'Enter takes it, or your own words: ');
+  const second = await typed(terminal, 'Enter takes it, or your own words: ');
   return second === '' ? recommended : second;
 };
 
@@ -82,6 +99,9 @@ const open = async (terminal: Terminal, recommended: string | null): Promise<str
 const picked = (said: string, options: readonly string[], recommended: string | null): { readonly answer: string } | { readonly note: string } => {
   if (said === '') {
     return recommended === null ? { note: 'Nothing is recommended here, so it needs a number or your own words.' } : { answer: recommended };
+  }
+  if (saysNothing(said)) {
+    return { note: WORDLESS };
   }
   if (!/^\d+$/.test(said)) {
     return { answer: said };

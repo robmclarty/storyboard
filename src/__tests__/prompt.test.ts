@@ -98,6 +98,13 @@ describe('a menu', () => {
     expect(answersOf(reply)).toEqual({ 'done-4': 'All three.' });
   });
 
+  test.each(['…', '?', '...'])('own words with no letter or digit, %j, are asked again with a note, and Enter still takes the recommended option', async (typed) => {
+    const { reply, prompts, printed } = await asking(round('frame', SIGN), [typed, '']);
+    expect(prompts).toHaveLength(2);
+    expect(printed.endsWith('That says nothing, and an answer needs words.\n')).toBe(true);
+    expect(answersOf(reply)).toEqual({ 'done-4': 'It makes you smile' });
+  });
+
   test('with nothing recommended, an empty line asks again', async () => {
     const { reply, prompts, printed } = await asking(round('frame', { ...SIGN, recommended: null }), ['', '2']);
     expect(prompts).toEqual(['A number, or your own words: ', 'A number, or your own words: ']);
@@ -118,6 +125,25 @@ describe('an open question', () => {
     const { reply, prompts, printed } = await asking(round('intent', OPEN), ['', '']);
     expect(printed.endsWith('Recommended: Simple over complete.\n')).toBe(true);
     expect(prompts).toEqual(['Your own words, or Enter to see a recommended answer: ', 'Enter takes it, or your own words: ']);
+    expect(answersOf(reply)).toEqual({ 'principles-5': 'Simple over complete.' });
+  });
+
+  test('a typed answer with no letter or digit is asked again with a note, never sent, and Enter still shows the recommendation', async () => {
+    const { reply, prompts, printed } = await asking(round('intent', OPEN), ['…', '', '?', '']);
+    expect(prompts).toEqual([
+      'Your own words, or Enter to see a recommended answer: ',
+      'Your own words, or Enter to see a recommended answer: ',
+      'Enter takes it, or your own words: ',
+      'Enter takes it, or your own words: ',
+    ]);
+    expect(printed).toBe(
+      [
+        '\nIntent, question 1 of 1 (principles-5):\nWhen two good things pull apart, which wins?\n',
+        'That says nothing, and an answer needs words.\n',
+        'Recommended: Simple over complete.\n',
+        'That says nothing, and an answer needs words.\n',
+      ].join(''),
+    );
     expect(answersOf(reply)).toEqual({ 'principles-5': 'Simple over complete.' });
   });
 
@@ -145,6 +171,14 @@ describe("intake's questions", () => {
     expect(prompts).toHaveLength(3);
     expect(printed.match(/Nothing is recommended here, so it needs your own words\./g)).toHaveLength(2);
     expect(answersOf(reply)).toEqual({ 'intake-1': 'A notes app.' });
+  });
+
+  test('an answer with no letter or digit is asked again with its own note, and a digit alone is an answer', async () => {
+    const { reply, prompts, printed } = await asking(round('frame', question('intake-1', 'What is it?'), question('intake-2', 'How many weeks?')), ['…', 'A notes app.', '...', '3']);
+    expect(prompts).toHaveLength(4);
+    expect(printed.match(/That says nothing, and an answer needs words\./g)).toHaveLength(2);
+    expect(printed).not.toContain('Nothing is recommended here');
+    expect(answersOf(reply)).toEqual({ 'intake-1': 'A notes app.', 'intake-2': '3' });
   });
 
   test('a round with no lens is headed by its place alone', async () => {
@@ -179,6 +213,10 @@ describe('a chunk', () => {
 
   test('Enter passes it, as a blank reply under its id', async () => {
     expect((await asking(CHUNK, [''])).reply).toEqual({ kind: 'answers', answers: { 'chunk-2': '' } });
+  });
+
+  test('a reply with no letter or digit is still a correction: only answers to questions need words', async () => {
+    expect((await asking(CHUNK, ['?'])).reply).toEqual({ kind: 'answers', answers: { 'chunk-2': '?' } });
   });
 
   test('anything else corrects it', async () => {

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import type { Brief, Question, Read, Stamp } from './brief/index.js';
+import { saysNothing, type Brief, type Question, type Read, type Stamp } from './brief/index.js';
 import { acceptPlan, draftPlan } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
 import { AGENT_SNIPPET } from './keyframes.js';
@@ -16,12 +16,14 @@ import { resume, turn, type Event, type Next, type Session } from './turn.js';
 // the classification, the next round phrased, the draft. It stops where the person has to speak
 // again. Answers are read by `interpret` into slot updates (D1 (interpreted-answers)); a reply to a
 // chunk of the draft is a pass when it's blank, and otherwise a correction, logged as its own entry
-// and read into the slots it touches (D19 (corrections-as-entries)). Each entry is appended as the
-// core takes it, so every answer and its reading are on disk before the next model call can fail,
-// and `brief.md` is rendered from the session at the end (D11 (log-is-truth)). Only an accept writes
-// outside the session's folder (C4 (write-on-accept)). The models come in as an argument, so a test
-// hands the flow a fake (D9 (models-injected)). Research takes minutes, so when it comes due the
-// call stops and says so, and the next call runs it.
+// and read into the slots it touches (D19 (corrections-as-entries)). An answer to a question that
+// says nothing, such as "…", refuses the turn before any of the round is read or logged, so the
+// same questions are still waiting. Each entry is appended as the core takes it, so every answer
+// and its reading are on disk before the next model call can fail, and `brief.md` is rendered from
+// the session at the end (D11 (log-is-truth)). Only an accept writes outside the session's folder
+// (C4 (write-on-accept)). The models come in as an argument, so a test hands the flow a fake (D9
+// (models-injected)). Research takes minutes, so when it comes due the call stops and says so, and
+// the next call runs it.
 
 /** The lenses this goal asks with, in the order the scheduler breaks ties in (D6 (frame-and-intent)), research's between. */
 const ORDER = ['frame', 'research', 'intent'];
@@ -40,7 +42,8 @@ export type Request = {
   readonly slug: string;
   /**
    * What the person said, by the id of what they were shown: a question's, or the chunk's being
-   * played back. A blank answer to a question is no answer, and a blank reply to a chunk passes it.
+   * played back. A blank answer to a question is no answer, as if it were left out, and one with
+   * no letter or digit in it refuses the turn. A blank reply to a chunk passes it.
    */
   readonly answers: Readonly<Record<string, string>>;
   /** The person has said done: draft now. */
@@ -119,7 +122,11 @@ const take = async (context: Context, session: Session, event: Event): Promise<R
   return appended.ok ? { ok: true, value: taken.value.session } : appended;
 };
 
-/** Reads the person's answers to the waiting round into slot updates, and takes them. */
+/** Why a round's answers can't be taken when some say nothing: which, that an answer needs words, and that the round still waits. */
+const wordless = (ids: readonly string[], questions: readonly Question[]): string =>
+  `${ids.length === 1 ? 'the answer to' : 'the answers to'} ${ids.join(', ')} ${ids.length === 1 ? 'says' : 'say'} nothing: an answer needs words, so nothing was taken, and the same questions are still waiting: ${questions.map((each) => each.id).join(', ')}`;
+
+/** Reads the person's answers to the waiting round into slot updates, and takes them. None is read or logged when one says nothing. */
 const answer = async (
   context: Context,
   session: Session,
@@ -133,6 +140,10 @@ const answer = async (
       return refused(`the question "${id}" isn't waiting for an answer: the questions waiting are ${questions.map((each) => each.id).join(', ')}`);
     }
     said.push(saidOf(question, text));
+  }
+  const empty = answers.filter(([, text]) => saysNothing(text)).map(([id]) => id);
+  if (empty.length > 0) {
+    return refused(wordless(empty, questions));
   }
   const updates = await context.models.interpret({ slots: viewsOf(context, session.brief), said });
   if (!updates.ok) {

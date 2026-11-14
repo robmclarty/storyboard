@@ -1,6 +1,6 @@
 export { replay } from './board.js';
 export type { Brief } from './board.js';
-export { readLog, writeEntry } from './log.js';
+export { readLog, saysNothing, writeEntry } from './log.js';
 export type { Entry, Finding, Question, Stamp } from './log.js';
 export type { Read } from './read.js';
 export { renderBrief } from './render.js';

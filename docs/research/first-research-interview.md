@@ -202,6 +202,17 @@ observations from the log, and none of them is fixed here.
   intake again on an empty line.
 - **Also.** `classify` gave a kind and a size with nothing to read. Whether it should refuse is
   the same question.
+- **2026-11-13: built**, as "fix(flow): refuse an answer that says nothing, before it's logged".
+  An answer to a question says nothing when it has no letter and no digit in any script, which
+  is a test the brief owns. The flow refuses the round before any of it reaches a model or the
+  log, as it refuses any turn that can't go on: exit 2, and `{"kind": "error"}` under `--json`,
+  with no new kind. The same questions are still waiting. At a terminal the prompt asks that
+  question again instead of sending it. This run's intake-2 and intake-3 would have been
+  refused.
+- **What it doesn't catch.** "A … for …" has letters, and no rule tells an unfilled shape from a
+  short real answer, so intake-1 would have passed alone. A blank answer is still a question
+  skipped, not a refusal, and a reply to a chunk is never held to the test: blank passes it.
+  `classify` still gives a kind and a size to whatever it's sent.
 
 ### 1. What the work isn't landed in Ideas
 
@@ -538,6 +549,10 @@ question as they are, or do you want the wiring to name the bank question?
   [its spec](../specs/interactive_turn.md): at a terminal `storyboard turn` asks, turn after turn,
   and builds the answers itself. One proposal waits, asking intake again when an answer says
   nothing. No live run has used the prompts yet.
+- **2026-11-13: an answer that says nothing is refused.** The last of the three proposals is
+  built (miss 0): an answer to a question with no letter or digit refuses the turn before it's
+  logged, and the terminal's prompt asks again. It doesn't catch a placeholder with words in
+  it, such as "A … for …". No proposal waits.
 - **One of the sketch's open questions is in play.** With `rivals` in the Intent, a difference
   names the thing and carries no source, so until `research.md` exists (build step 4) only the
   log and `brief.md` trace it back to its finding. That runs into "How does an item drawn from a

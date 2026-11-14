@@ -67,7 +67,8 @@ Anywhere else it runs one turn and prints what comes next: when stdin or stdout 
 terminal, or with --json, --accept or --no-input. Answers then come in on stdin as a JSON object
 keyed by the id of what was shown: a question's, or a chunk's while the draft plays back. A blank
 reply to a chunk passes it, and anything else corrects it. With no answers, it shows what's
-waiting again.
+waiting again. An answer to a question needs words: one with no letter or digit in it is refused,
+and the round still waits.
 
   --dir <project>  the project being planned (default: this folder)
   --json           print what comes next as JSON, for a front end

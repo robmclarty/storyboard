@@ -52,6 +52,15 @@ export type Finding = {
 /** The person's answer to one question, word for word. */
 type Answer = { readonly question: string; readonly text: string };
 
+/**
+ * Whether an answer to a question says nothing: it has no letter and no digit, in any script. So
+ * "…", "...", "?" and a blank say nothing, and "7" or "はい" says something. A shape left unfilled,
+ * such as "A … for …", has letters and passes: no rule tells it from a short real answer. Whoever
+ * takes what the person said asks this before an answer is logged; the log itself still reads such
+ * an answer, so a session written before the check replays as it was.
+ */
+export const saysNothing = (text: string): boolean => !/[\p{L}\p{N}]/u.test(text);
+
 /** What the model read about one slot: its status and its whole value (D16 (model-sets-status)). */
 export type Update = {
   readonly slot: string;

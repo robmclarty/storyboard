@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { readLog, writeEntry, type Entry } from '../index.js';
+import { readLog, saysNothing, writeEntry, type Entry } from '../index.js';
 import { AT, SESSION } from './fixture.js';
 
 /** The line an entry writes as; an entry that won't write fails the test. */
@@ -53,6 +53,25 @@ const EVERY: readonly Entry[] = [
 
 /** A researched entry with these findings, as a line. */
 const researched = (findings: string): string => `{"kind":"researched","call":1,"at":"${AT}","findings":[${findings}],"notes":[]}`;
+
+describe('saysNothing', () => {
+  test.each(['…', '...', '?', '', '   ', '\n\t', '— … —', '🙂'])('%j says nothing: it has no letter and no digit', (text) => {
+    expect(saysNothing(text)).toBe(true);
+  });
+
+  test.each(['yes', 'A notes app, for me alone.', '7', 'はい', 'Да', 'é', '… ok', '٣'])('%j says something', (text) => {
+    expect(saysNothing(text)).toBe(false);
+  });
+
+  test('an unfilled shape with letters in it is not caught: no rule tells it from a short real answer', () => {
+    expect(saysNothing('A … for …')).toBe(false);
+  });
+
+  test('the log still reads an answer that says nothing, so a session written before the check replays', () => {
+    const entry: Entry = { kind: 'answered', call: 2, at: AT, answers: [{ question: 'intake-2', text: '…' }], updates: [] };
+    expect(readLog(line(entry))).toEqual({ ok: true, value: [entry] });
+  });
+});
 
 describe('writeEntry and readLog', () => {
   test('the session holds an entry of every kind', () => {

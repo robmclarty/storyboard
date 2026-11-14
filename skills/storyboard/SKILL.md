@@ -125,4 +125,6 @@ agents read the plan from the first commit. Then stop. A refused accept writes n
 word for word and ask what they'd change, then send that under the `accept` turn's `id`, which a
 turn with no answers shows again. A tiny piece of work needs no plan; relay the `message` and
 stop. An `error` is a turn that can't go on: relay its `problem` word for word, and don't run
-another turn unless the person asks you to.
+another turn unless the person asks you to. When the `problem` says an answer says nothing, the
+answer it names had no letter or digit in it and nothing was taken: ask the person that question
+again, and send the whole round's answers once more.
