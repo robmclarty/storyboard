@@ -5,12 +5,12 @@ import type { Classified, Drafted, Drafting, Found, Interpreting, Models, Phrase
 // (offline-gate), D9 (models-injected)). Each call answers from its script first, in order, and
 // once the script runs out it answers the plain way: classify says a medium product, interpret
 // reads each answer as the whole value of the slots its question asked about, Clear, phrase asks
-// each slot the bank's first question about it, raising the first finding about it still to be
-// raised, research finds nothing, and draft writes every statement as an item in
-// the section its slot lands in and asks about each open slot it's offered, a plain "What's still
-// open about" it that reads nothing of what the slot holds, its lean from the last question about
-// it that recommended an answer. A scripted `{ fail }` is a refusal, as a reply that
-// fails its schema would be.
+// each slot the bank's first question about it, word for word and with the bank's recommendation,
+// adapting nothing to the brief, raising the first finding about it still to be raised, research
+// finds nothing, and draft writes every statement as an item in the section its slot lands in and
+// asks about each open slot it's offered, a plain "What's still open about" it that reads nothing
+// of what the slot holds, its lean from the last question about it that recommended an answer. A
+// scripted `{ fail }` is a refusal, as a reply that fails its schema would be.
 
 /** An update, as `interpret` gives one. */
 type Update = Extract<Awaited<ReturnType<Models['interpret']>>, { ok: true }>['value'][number];

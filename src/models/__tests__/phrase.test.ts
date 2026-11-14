@@ -70,14 +70,71 @@ describe('phrase', () => {
     expect(seen[0]?.prompt).toContain('"Maybe one SQLite file."');
   });
 
-  test("tells the model every option of a menu would make its slot Clear, and gives it each slot's Clear line", async () => {
+  test("tells the model never to offer an answer the slot's Clear line calls Partial, and gives it each slot's Clear line", async () => {
     // The first live interview with research offered "It makes you smile and you start work right
     // away" for done, whose Clear line says a feeling is Partial.
     const { models, seen } = stubModels('phrase', { questions: [OPEN] });
     valueOf(await models.phrase(INPUT));
-    expect(seen[0]?.system).toContain('each one that would meet the slot\'s "clear when"\n  line if the person picked it');
-    expect(seen[0]?.system).toContain('never offer an answer the line calls partial, such as a feeling\n  where it asks for something someone could see happen');
+    expect(seen[0]?.system).toContain('Never offer an answer the slot\'s\n  "clear when" line calls partial, such as a feeling where it asks for something someone could\n  see happen.');
     expect(seen[0]?.prompt).toContain('"clear when": "A value with a side picked."');
+  });
+
+  describe("on the first live interview's makes question", () => {
+    // That interview recommended "A file they write and keep editing" for what turned out to be a
+    // desktop avatar. Its round was phrased over an empty brief, so both halves are held here: a
+    // brief that bears on the slot, and one that doesn't.
+    const MAKES_KIND: BankQuestion = {
+      id: 'makes-kind',
+      kind: 'menu',
+      slots: ['makes'],
+      text: 'Which is closest to the thing they end up with?',
+      options: [
+        'A file they write and keep editing',
+        'Something they read, such as a page or a report',
+        'Something they hand to someone else, or to another tool',
+        'Nothing: the work is in what the tool does',
+      ],
+      recommended: 'A file they write and keep editing',
+    };
+    const MAKES_WHAT: BankQuestion = {
+      id: 'makes-what',
+      kind: 'open',
+      slots: ['makes'],
+      text: 'Apart from what the tool does, what does someone write, read or hand over when they use it?',
+      options: [],
+      recommended: 'Nothing of their own: they run it, and the work is in what it does.',
+    };
+    const MAKES: SlotView = { id: 'makes', holds: 'What someone makes with it', clear: 'The thing they write, read or hand over.', status: 'missing', value: [] };
+    const PROBLEM: SlotView = { id: 'problem', holds: 'The problem it solves', clear: 'Who has it, and why today falls short.', status: 'missing', value: [] };
+    const AVATAR: SlotView = { ...PROBLEM, status: 'partial', value: ['An animated avatar on my desktop that greets me.'] };
+    const ADAPTED = { slots: ['makes'], kind: 'open', text: 'What do you end up with once the avatar has greeted you?', options: [], recommended: 'Nothing of my own: I watch it.' };
+
+    test('tells the model to adapt the recommendation and the options to a brief that says "an animated avatar on my desktop", not hand back the bank\'s', async () => {
+      const { models, seen } = stubModels('phrase', { questions: [ADAPTED] });
+      valueOf(await models.phrase({ round: ['makes'], slots: [AVATAR, MAKES], bank: [MAKES_KIND, MAKES_WHAT], asked: [], findings: [] }));
+      const system = seen[0]?.system ?? '';
+      expect(system).toContain('The bank shows the shape of a good question and a good answer, not the words to use.');
+      expect(system).toContain("Its\n  options and its recommended answer are examples: they aren't the answers to give.");
+      expect(system).toContain("Write each\n  menu's options, and each recommendation, for this person's work, from what the brief holds\n  about it and in its words.");
+      expect(system).toContain("Never hand back the bank's recommendation when the brief says\n  something that bears on it: adapt it to the brief.");
+      expect(system).toContain('Keep a bank option or recommendation word\n  for word only when the brief says nothing that bears on it.');
+      expect(system).toContain('recommend the likeliest answer for this work');
+      expect(system).toContain('recommend the safest default for this\n  work');
+      // The model has both to work from: what the brief says, and the bank's answer to adapt.
+      expect(seen[0]?.prompt).toContain('"An animated avatar on my desktop that greets me."');
+      expect(seen[0]?.prompt).toContain('"recommended": "A file they write and keep editing"');
+    });
+
+    test("tells the model to take the bank's open question over a menu of guesses when the brief says nothing that bears on the slot, as it did in that round", async () => {
+      const { models, seen } = stubModels('phrase', { questions: [ADAPTED] });
+      valueOf(await models.phrase({ round: ['makes'], slots: [PROBLEM, MAKES], bank: [MAKES_KIND, MAKES_WHAT], asked: [], findings: [] }));
+      const system = seen[0]?.system ?? '';
+      expect(system).toContain("only when the brief says nothing that bears on it. Then don't pretend it does: adapt");
+      expect(system).toContain("adapt\n  the bank's open question for the slot, when it has one, over a menu of guesses, and recommend\n  plainly from the bank.");
+      // Both of the bank's questions about the slot are sent, so the open one is there to take.
+      expect(seen[0]?.prompt).toContain('"id": "makes-what"');
+      expect(seen[0]?.prompt).toContain('"id": "makes-kind"');
+    });
   });
 
   test.each([

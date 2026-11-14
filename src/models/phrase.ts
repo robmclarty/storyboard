@@ -9,10 +9,16 @@ import { viewOf, type SlotView } from './inputs.js';
 // four questions about them, starting from each slot's bank questions and adapting them to what
 // the person has said (D1 (interpreted-answers)). Every question after intake's recommends an
 // answer, and a menu offers two to four options (C8 (broad-then-narrow)); the front end adds
-// "something else" itself. Each option is an answer that would make its slot Clear, by the slot's
-// "Clear when" line, which the call is given with every slot: the first live interview with
-// research offered "It makes you smile and you start work right away" for done, a feeling the line
-// calls Partial, and the person took it. A question about decisions names a concrete fork the work
+// "something else" itself. The bank's options and its recommended answer show the shape of a good
+// one, and the call writes its own for this work from what the brief holds, keeping the bank's
+// word for word only where the brief says nothing that bears on them. The first live interview
+// with research recommended "A file they write and keep editing" for what turned out to be a
+// desktop avatar: that round was phrased over an empty brief, so there was nothing to adapt to,
+// and for a slot like that the call takes the bank's open question over a menu of guesses and
+// recommends plainly from the bank. No option is an answer its slot's "Clear when" line calls
+// Partial, and the call is given that line with every slot: the same interview offered "It makes
+// you smile and you start work right away" for done, a feeling the line calls Partial, and the
+// person took it. An option may still fill only part of a slot, or leave a fork open. A question about decisions names a concrete fork the work
 // faces, drawn from the brief, and offers its sides (D6 (concrete-forks)). A question about a slot
 // research fills raises one finding, the most useful one not yet raised, and names it, so the core
 // can hold every finding to being raised once.
@@ -29,15 +35,23 @@ question when a single question asks both naturally.
 - Start from the bank's questions for the slot, and adapt the one that fits best to what the
   person has said: their project, their people, their words. Never ask for what the brief already
   holds, and never ask a question already asked.
-- Keep that question's kind. An open question has no options. A menu has two to four options,
-  each a whole answer, short and distinct, and each one that would meet the slot's "clear when"
-  line if the person picked it: never offer an answer the line calls partial, such as a feeling
-  where it asks for something someone could see happen. Never add "something else" or "other":
-  the person can always answer in their own words.
+- The bank shows the shape of a good question and a good answer, not the words to use. Its
+  options and its recommended answer are examples: they aren't the answers to give. Write each
+  menu's options, and each recommendation, for this person's work, from what the brief holds
+  about it and in its words. Never hand back the bank's recommendation when the brief says
+  something that bears on it: adapt it to the brief. Keep a bank option or recommendation word
+  for word only when the brief says nothing that bears on it. Then don't pretend it does: adapt
+  the bank's open question for the slot, when it has one, over a menu of guesses, and recommend
+  plainly from the bank.
+- Keep the kind of the bank question you adapt. An open question has no options. A menu has two
+  to four options, each a whole answer, short and distinct. Never offer an answer the slot's
+  "clear when" line calls partial, such as a feeling where it asks for something someone could
+  see happen. Never add "something else" or "other": the person can always answer in their own
+  words.
 - Every question recommends an answer. On a menu it's one of the options, written the same way.
-  When the question is about the person's world, recommend the likeliest answer, for them to
-  confirm. When it asks them to make a call, recommend the safest default: the one that commits
-  the plan to the least.
+  When the question is about the person's world, recommend the likeliest answer for this work,
+  for them to confirm. When it asks them to make a call, recommend the safest default for this
+  work: the one that commits the plan to the least.
 - A question about decisions names a concrete fork the work faces, drawn from what the brief holds
   about it: its parts, its people, what it makes, what it must never do. Offer the fork's sides as
   the options, each a whole answer, with one option to leave it open, and recommend the side the
@@ -65,8 +79,13 @@ const question = (slots: readonly string[], findings: readonly string[]) =>
     findings: raising(findings),
     kind: z.enum(['open', 'menu']).describe("The kind of the bank question it's adapted from."),
     text: z.string().regex(/\S/).describe('The question, in one sentence.'),
-    options: z.array(z.string().regex(/\S/)).max(4).describe('Two to four for a menu, and none for an open question.'),
-    recommended: z.string().regex(/\S/).describe('The answer it recommends: on a menu, one of its options, written the same way.'),
+    options: z.array(z.string().regex(/\S/)).max(4).describe("Two to four for a menu, written for this work, the bank's own only when the brief says nothing that bears on them, and none for an open question."),
+    recommended: z
+      .string()
+      .regex(/\S/)
+      .describe(
+        "The answer it recommends for this work, adapted from the brief: the bank's own only when the brief says nothing that bears on it. On a menu, one of its options, written the same way.",
+      ),
   });
 
 /** Why a phrased question breaks the rules of its kind, or undefined when it keeps them. */

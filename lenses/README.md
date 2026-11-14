@@ -65,7 +65,9 @@ it:
 - **`slots`** names the slots it asks about, all in its own lens.
 - **`option`** is one of a menu's options, a line each.
 - **`recommended`** is the answer it recommends, on every question but intake's. On a menu it's
-  one of the options, written the same way.
+  one of the options, written the same way. It shows the shape of a good answer, as the options
+  do: the phrase step writes its own for the person's work from what the brief holds, and keeps
+  the bank's word for word only when the brief says nothing that bears on it.
 
 Every slot needs a question after intake's, since the scheduler may pick any slot to ask about.
 Headings and prose between the questions are for people, and the reader skips them.

@@ -6,9 +6,10 @@ narrower one, and every one recommends an answer. When a question asks about the
 its recommendation is the likeliest answer, for them to confirm. When it asks them to make a call,
 the recommendation is the safest default.
 
-The phrase step adapts each question to what the person has already said: the options here show
-the shape of a good answer, not the words to use. [The lens README](../README.md) gives the form
-each question takes.
+The phrase step adapts each question to what the person has already said: the options and the
+recommended answers here show the shape of a good answer, not the words to use. Where the brief
+says nothing that bears on a slot, it asks the slot's open question when there is one, and
+recommends as the bank does. [The lens README](../README.md) gives the form each question takes.
 
 ## Intake
 
