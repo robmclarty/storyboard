@@ -131,7 +131,7 @@ describe('draftPlan', () => {
     expect(staged).not.toContain('Lean:');
   });
 
-  test("gives the model every slot with where it lands and what makes it Clear, both lenses' rubrics, and each asked open slot's questions with what each recommended", async () => {
+  test("gives the model every slot with where it lands and what makes it Clear, both lenses' rubrics, and each asked open slot with what it holds and its questions with what each recommended", async () => {
     const { models, prompts } = drafting({ intent: 'Notes.', items: [], open: [] });
     valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
     expect(prompts[0]).toContain('# Frame: rubric\n\n# Intent: rubric');
@@ -140,6 +140,9 @@ describe('draftPlan', () => {
     const open = [
       {
         slot: 'taste',
+        'clear when': 'Words someone could act on.',
+        status: 'partial',
+        value: ['Calm.'],
         asked: [
           { id: 'taste-1', text: 'How should it feel?', recommended: 'Quiet, like paper.' },
           { id: 'taste-2', text: 'How loud may it be?', recommended: 'Never louder than a page turning.' },

@@ -66,5 +66,5 @@ once before any intent slot, and holds the intent lens until every impact-3 fram
 the frame is at its cap. So the round after intake asks about the slots intake never reaches,
 what someone makes, what it isn't and what it starts from, together with any impact-3 slot intake
 left Partial, and a slot left Partial after that is asked again before the intent lens's first
-round. A slot still open at the draft becomes an open Question in the plan, with the lean its
-question recommended.
+round. A slot still open at the draft becomes an open Question in the plan, asking only for what
+the slot still lacks, with the lean its question recommended.

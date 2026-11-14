@@ -24,7 +24,8 @@ words put it, and only once. Everything here holds only what the person said or 
   at the end of its own text: "How should two edits to the same line merge? Lean: keep both." The
   lean is what the person's answer gave to that question, and a Question whose answer gave none
   has no lean. Every slot still open at the draft is one, whichever section it would have landed
-  in.
+  in. It asks only for what the slot still lacks, and says what's already known where that makes
+  it clearer: "It's worth up to a day; what gives first when that runs short?"
 - **Ideas**: a statement for later, not a promise: "A read-only link to one note." Only what the
   person raised.
 
@@ -54,6 +55,9 @@ person settles enough of them to bring it under.
 - Questions that are really tasks, such as "Write the tests", or that the brief already answers.
 - A Question that restates a slot's own prompt, such as "What might come later?" or "Is anything
   else unsettled?": that's the interview's gap, not a question the person holds.
+- A Question that asks again for what the person already said: "How much time is it worth, and
+  what gives first?" when they said "up to a day" and only what gives first is missing. What they
+  said is drafted where it lands, and the Question asks for the rest.
 - A lean the question's answer didn't give: a default carried over from another question answers
   that question, not this one, and is no lean.
 - Ideas padded out to fill the section.

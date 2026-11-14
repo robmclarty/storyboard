@@ -35,6 +35,9 @@ const DRAFTED: Drafted = {
   open: [{ slot: 'taste', slug: 'how-it-feels', text: 'Which word fits how it should feel to use?', from: 'taste-1' }],
 };
 
+/** The line that heads the open slots in the user message. */
+const OPEN = 'The open slots the interview asked about, each with what would make it clear, what it holds, the questions asked about it and what each recommended, as JSON:';
+
 /** A constraint held by its test, a scenario held by review, and an item held by nothing, as the model gives them. */
 const HELD: Drafted['items'] = [
   {
@@ -67,16 +70,15 @@ describe('draft', () => {
     expect(seen[0]?.schema).toBeDefined();
   });
 
-  test('gives the model the rubric, every slot with where it lands, and each open slot asked about with its questions and what each recommended', async () => {
+  test('gives the model the rubric, every slot with where it lands, and each open slot asked about with what it holds, its questions and what each recommended', async () => {
     const { models, seen } = stubModels('draft', DRAFTED);
     valueOf(await models.draft(INPUT));
     const prompt = seen[0]?.prompt ?? '';
     expect(prompt).toContain('A good item picks a side.');
     expect(prompt).toContain('The work: product, small.');
     expect(prompt).toContain('"lands in": "decisions"');
-    expect(prompt).toContain(
-      `The open slots the interview asked about, each with the questions asked about it and what each recommended, as JSON:\n\n${JSON.stringify(INPUT.open, null, 2)}`,
-    );
+    const open = [{ slot: 'taste', 'clear when': 'Words someone could act on.', status: 'partial', value: ['Quiet.'], asked: INPUT.open[0]?.asked }];
+    expect(prompt).toContain(`${OPEN}\n\n${JSON.stringify(open, null, 2)}`);
     expect(prompt).not.toContain('The draft before this one');
   });
 
@@ -147,7 +149,7 @@ describe('draft', () => {
     valueOf(await models.draft({ ...INPUT, slots: [...INPUT.slots, rivals], sources }));
     const system = seen[0]?.system ?? '';
     expect(system).toContain("What it isn't\n  includes how it differs from a thing research found, when the person said how.");
-    expect(system).toContain('A slot research fills lands in the Intent.');
+    expect(system).toContain("Where the Intent already says the difference, add the thing's name to that\n  sentence rather than saying it again.");
     expect(system).toContain("How the\n  work differs from a thing found is what the work isn't: say it in the Intent's what it isn't,\n  naming the thing by its name, once, with no source, and never as an item under Ideas");
     expect(system).toContain("Only what the person said they'd\n  borrow from a thing found may be an idea, and what they left open a question, each ending with\n  its source in parentheses.");
     expect(system).toContain("never a list of what was found, never a comparison the person didn't make");
@@ -197,6 +199,31 @@ describe('draft', () => {
     const brief: unknown = JSON.parse((seen[0]?.prompt ?? '').split('what it holds.\n\n')[1]?.split('\n\nNo slot the interview asked about is open.')[0] ?? 'null');
     expect(brief).toContainEqual(expect.objectContaining({ id: 'taste', 'lands in': 'taste', value: expect.arrayContaining([heart]) }));
     expect(brief).toContainEqual(expect.objectContaining({ id: 'appetite', 'lands in': 'intent', status: 'partial', value: [appetite] }));
+  });
+
+  test('tells the model an open question asks only for what its slot still lacks, and shows it what the slot holds', async () => {
+    // The first live interview with research: once the person had said "up to a day of work, no
+    // more" (answers.jsonl line 16, appetite Partial) only what gives first was missing. The first
+    // draft's Q1 had been the slot's whole prompt, "How much time is it worth, and what gives first
+    // when time runs short: the scope, the polish or the date?" (line 15), and the person answered
+    // it by hand: "Q1: I said up to a day; what gives first is the scope" (line 21).
+    const clear = 'It gives a length of time, or a size the person would stop at, and says what gives first when time runs short: the scope, the polish or the date.';
+    const appetite = { id: 'appetite', holds: "How much time it's worth, and what gives first when time runs short", clear, status: 'partial' as const, value: ['Up to a day of work, no more'], lands: 'intent' };
+    const asked = [{ id: 'intake-2', text: 'What would make it a success, and how much time is it worth?', recommended: null }];
+    const reply = { ...DRAFTED, open: [{ slot: 'appetite', slug: 'what-gives-first', text: "It's worth up to a day; what gives first when that runs short: the scope, the polish or the date?", from: null }] };
+    const { models, seen } = stubModels('draft', reply);
+    expect(valueOf(await models.draft({ ...INPUT, slots: [...INPUT.slots, appetite], open: [{ slot: 'appetite', asked }] })).open).toEqual(reply.open);
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain('An open question asks only for what its slot still lacks. Read what the slot holds against\n  its "clear when" line, and ask for the missing part alone.');
+    expect(system).toContain('Say what\'s already known where that\n  makes the question clearer: for an appetite slot holding "Up to a day of work, no more", ask\n  "It\'s worth up to a day; what gives first when that runs short: the scope, the polish or the\n  date?", never how much time it\'s worth.');
+    expect(system).toContain("Never ask again for what a statement in the slot\n  already answers, and never ask the slot's whole prompt when it holds part of the answer.");
+    expect(system).toContain('What an open slot already holds is still drafted where it lands, in the Intent for a slot\n  that lands there, while its question asks for the rest.');
+    // The rules it sharpens still stand: a question only where something was left unsettled, for a slot it was given, and no lean of its own.
+    expect(system).toContain('only when something the person said left it\n  unsettled, and never give one to a slot you weren\'t given');
+    expect(system).toContain('Never write a lean yourself.');
+    // The open slot it's sent holds what the person said beside what would make it Clear, so the missing half can be read off.
+    const sent: unknown = JSON.parse((seen[0]?.prompt ?? '').split(`${OPEN}\n\n`)[1] ?? 'null');
+    expect(sent).toEqual([{ slot: 'appetite', 'clear when': clear, status: 'partial', value: ['Up to a day of work, no more'], asked }]);
   });
 
   test('takes a draft with no open slots when none is open', async () => {

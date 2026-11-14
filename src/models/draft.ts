@@ -8,16 +8,23 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 
 // `draft` runs on the frontier model: it writes the plan's Intent as prose and every other item as
 // data, and the core's emitter writes the file (D2 (draft-as-data)). It's given the open slots the
-// interview asked about, each with the questions asked about it and what each recommended, and an
-// open slot comes back as one question at most, naming the asked question whose recommendation is
-// its lean, or none. The wiring takes the lean's words from that question, so a lean is what the
+// interview asked about, each with its Clear line, what it holds, the questions asked about it and
+// what each recommended, and an open slot comes back as one question at most, naming the asked
+// question whose recommendation is its lean, or none. The wiring takes the lean's words from that question, so a lean is what the
 // question it answers recommended and never the model's guess (C5 (open-not-guessed), D8
-// (lean-from-question), D9 (unasked-stays-open)). It lifts a Scenario from each statement of done
-// where something checkable holds, someone doing something and then a thing a person could watch
-// happen or a test could assert, and asks nothing for them (D11 (scenarios-lifted)). A feeling is
-// never one: the first live interview with research lifted "It makes me smile and I start work
-// right away", which read as someone doing something and something holding, and the person rewrote
-// the Scenarios by hand. A constraint or a scenario whose answer named its test and the file it
+// (lean-from-question), D9 (unasked-stays-open)). An open question asks only for what its slot
+// still lacks, read against the slot's Clear line, and what the slot already holds is drafted where
+// it lands: in the first live interview with research the first draft's Q1 asked the appetite
+// slot's whole prompt, the person gave "up to a day of work, no more" in a correction on the
+// Intent, and then had to answer Q1 by hand, "I said up to a day; what gives first is the scope".
+// The second keyframes redraft's Questions were its slots' unasked halves too. It lifts a Scenario
+// from each statement of done where something checkable holds, someone doing something and then a
+// thing a person could watch happen or a test could assert, and asks nothing for them (D11
+// (scenarios-lifted)). A feeling is never one: the first live interview with research lifted "It
+// makes me smile and I start work right away", which read as someone doing something and
+// something holding, and the person rewrote the Scenarios by hand. A done slot marked Clear that
+// holds only a feeling drafts no Scenario and no Question, so `interpret` and `phrase` are what
+// keep a feeling from getting that far. A constraint or a scenario whose answer named its test and the file it
 // lives in comes back saying so, as data the wiring marks planned, since the draft reads nothing of
 // the project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
 // corrections made on it word for word, and what `keyframes check` found (D4 (clean-to-accept), D19
@@ -86,18 +93,27 @@ data, and storyboard writes the file.
 - Draft only from what the brief holds. Every item says what the person said or confirmed, in
   their words where they had good ones. Never add an item the brief doesn't hold.
 - An open slot is one that isn't clear. You're given the open slots the interview asked about,
-  each with the questions asked about it and what each recommended. Give one a question in "open"
-  only when something the person said left it unsettled, asking what it still needs, and never
-  give one to a slot you weren't given. Its statements that already make a whole item may be
-  drafted as items, but never as a decision without its why.
+  each with what would make it clear, what it holds, the questions asked about it and what each
+  recommended. Give one a question in "open" only when something the person said left it
+  unsettled, and never give one to a slot you weren't given. Its statements that already make a whole item may be drafted as items, but
+  never as a decision without its why.
+- An open question asks only for what its slot still lacks. Read what the slot holds against
+  its "clear when" line, and ask for the missing part alone. Say what's already known where that
+  makes the question clearer: for an appetite slot holding "Up to a day of work, no more", ask
+  "It's worth up to a day; what gives first when that runs short: the scope, the polish or the
+  date?", never how much time it's worth. Never ask again for what a statement in the slot
+  already answers, and never ask the slot's whole prompt when it holds part of the answer.
+- What an open slot already holds is still drafted where it lands, in the Intent for a slot
+  that lands there, while its question asks for the rest.
 - An open question's "from" names the asked question whose recommended answer answers it, and
   storyboard puts that answer beside it, word for word, as its lean. When none of them answers
   what you ask, "from" is null and it has no lean. Never write a lean yourself.
-- A slot research fills lands in the Intent. It holds what the person said about what research
-  found on the web, and you're given each finding the interview raised, with its source. How the
+- A slot research fills holds what the person said about what research found on the web, and
+  you're given each finding the interview raised, with its source. How the
   work differs from a thing found is what the work isn't: say it in the Intent's what it isn't,
   naming the thing by its name, once, with no source, and never as an item under Ideas or in any
-  other section. Leave it out where the Intent already says it. Only what the person said they'd
+  other section. Where the Intent already says the difference, add the thing's name to that
+  sentence rather than saying it again. Only what the person said they'd
   borrow from a thing found may be an idea, and what they left open a question, each ending with
   its source in parentheses. Draft only what the person took up: never a finding they waved
   away, never a list of what was found, never a comparison the person didn't make, and never one
@@ -148,7 +164,7 @@ const draftFor = (open: Drafting['open']) =>
           z.object({
             slot: z.enum(open.map((each) => each.slot)).describe("The open slot's id."),
             slug,
-            text: text.describe('The question, in one sentence, with no lean.'),
+            text: text.describe("The question, in one sentence, with no lean: only what the slot still lacks, never what a statement in it already answers."),
             from: z
               .string()
               .nullable()
@@ -227,6 +243,15 @@ export type Drafted = {
   readonly open: readonly { readonly slot: string; readonly slug: string; readonly text: string; readonly from: string | null }[];
 };
 
+/**
+ * An open slot as the user message gives it: what makes it Clear and what it holds, then the
+ * questions asked about it, so what it still lacks can be read in one place.
+ */
+const openOf = (slots: Drafting['slots'], { slot, asked }: Drafting['open'][number]): Readonly<Record<string, unknown>> => {
+  const held = slots.find((each) => each.id === slot);
+  return held === undefined ? { slot, asked } : { slot, 'clear when': held.clear, status: held.status, value: held.value, asked };
+};
+
 /** The user message: the rubric, the work and its slots, the open slots, then what came before. */
 const promptOf = ({ work, size, slots, open, rubric, previous, corrections, findings, sources }: Drafting): string =>
   [
@@ -237,7 +262,10 @@ const promptOf = ({ work, size, slots, open, rubric, previous, corrections, find
     json(slots.map((slot) => ({ ...viewOf(slot), 'lands in': slot.lands }))),
     ...(open.length === 0
       ? ['No slot the interview asked about is open.']
-      : ['The open slots the interview asked about, each with the questions asked about it and what each recommended, as JSON:', json(open)]),
+      : [
+          'The open slots the interview asked about, each with what would make it clear, what it holds, the questions asked about it and what each recommended, as JSON:',
+          json(open.map((each) => openOf(slots, each))),
+        ]),
     ...(sources.length === 0 ? [] : ['What research found that the interview raised, each with the slot it bears on and its source, as JSON:', json(sources)]),
     ...(previous === null ? [] : ['The draft before this one:', previous.trim()]),
     ...(corrections.length === 0 ? [] : ["The person's corrections to it, word for word, as JSON:", json(corrections)]),
