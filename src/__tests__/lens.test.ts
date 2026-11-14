@@ -36,13 +36,13 @@ describe('the real lenses/ folder', () => {
     expect(lenses.map((each) => each.name)).toEqual(['frame', 'research', 'intent']);
   });
 
-  test('research fills its own lens and no other: one slot, rivals, of impact 2, drafted as an Idea', () => {
+  test('research fills its own lens and no other: one slot, rivals, of impact 2, drafted into the Intent as what the work isn\'t', () => {
     expect(lenses.map((each) => [each.name, each.found])).toEqual([
       ['frame', false],
       ['research', true],
       ['intent', false],
     ]);
-    expect(lens('research').slots).toEqual([{ id: 'rivals', lens: 'research', holds: "What already does this, and how the person's idea differs from it", impact: 2, lands: 'ideas', found: true }]);
+    expect(lens('research').slots).toEqual([{ id: 'rivals', lens: 'research', holds: "What already does this, and how the person's idea differs from it", impact: 2, lands: 'intent', found: true }]);
     expect(lens('research').questions.map((question) => question.kind)).toEqual(['open', 'menu']);
   });
 

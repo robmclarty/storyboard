@@ -174,7 +174,7 @@ const raising = (id: string, findings: readonly string[], slots: readonly string
 const ids = (of: Brief): readonly string[] => of.slots.map((state) => state.slot.id);
 
 describe('replay, with a lens research fills', () => {
-  const RIVALS: Slot = { id: 'rivals', lens: 'research', holds: 'What already does this', impact: 2, lands: 'ideas', found: true };
+  const RIVALS: Slot = { id: 'rivals', lens: 'research', holds: 'What already does this', impact: 2, lands: 'intent', found: true };
   const WITH = [...SLOTS.slice(0, 3), RIVALS, ...SLOTS.slice(3)];
   const FINDING: Finding = { id: 'competitive-1', slot: 'rivals', text: 'Spec Kit asks before it plans.', source: 'https://github.com/github/spec-kit' };
   const read = (entries: readonly Entry[]): Brief => {

@@ -148,6 +148,21 @@ describe('research, once the frame is through', () => {
     expect(models.calls.draft[0]?.sources).toEqual([{ slot: 'rivals', text: FOUND[0]?.text, source: 'https://obsidian.md/' }]);
   });
 
+  test("what the person said about a finding is drafted into the Intent, as what the work isn't, and never as an Idea", async () => {
+    const models = fakeModels({ research: [FOUND] });
+    await toResearch(models);
+    const round = shownAs('questions', await call(models));
+    let shown: Shown = shownAs('chunk', await call(models, { answers: answersTo(round, 'mine has no sync'), done: true }));
+    expect(models.calls.draft[0]?.slots.find((slot) => slot.id === 'rivals')).toMatchObject({ lands: 'intent', value: ['For rivals: mine has no sync.'] });
+    const chunks: string[] = [];
+    while (shown.kind === 'chunk') {
+      chunks.push(shown.text);
+      shown = valueOf(await call(models, { answers: { [shown.id]: '' } }));
+    }
+    expect(chunks.find((chunk) => chunk.includes('## Intent'))).toContain('mine has no sync');
+    expect(chunks.filter((chunk) => !chunk.includes('## Intent')).join('\n')).not.toContain('mine has no sync');
+  });
+
   test('research that finds nothing leaves its slot off the board: never asked, and never drafted as unreached', async () => {
     const models = fakeModels();
     await toResearch(models);

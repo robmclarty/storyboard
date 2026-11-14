@@ -19,7 +19,11 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 // project (D10 (pointers-new), C10 (draft-blind)). A redraft gets the draft before it, the
 // corrections made on it word for word, and what `keyframes check` found (D4 (clean-to-accept), D19
 // (corrections-as-entries)). It's given the research findings the interview raised, with their
-// sources, so an item drafted from what the person said about one can name where it came from.
+// sources. How the work differs from a thing found is what the work isn't, so it goes in the Intent,
+// naming the thing and no source: the first live interview with research drafted two "Unlike
+// Momentum, mine ..." lines under Ideas, and the person said they weren't ideas. What the person
+// would borrow from a thing found, or left open, is still an idea or a question ending with its
+// source.
 
 /**
  * What holds a constraint or a scenario, as the model gives it: `review`, a person checking it, or
@@ -43,7 +47,8 @@ data, and storyboard writes the file.
 
 - The Intent comes from the slots that land in the Intent: what the work is and who it's for, what
   someone makes with it, the problem as it stands today, what done looks like, what it isn't, and
-  the appetite. Name what someone makes and what it isn't only when the person said.
+  the appetite. Name what someone makes and what it isn't only when the person said. What it isn't
+  includes how it differs from a thing research found, when the person said how.
 - Each other slot's statements become items in the section it lands in. A no-go is a constraint.
 - Lift a scenario from each statement in the done slot that reads as someone doing something and
   something holding, such as "someone edits a note on a plane, and it syncs once they land", ten
@@ -66,10 +71,15 @@ data, and storyboard writes the file.
 - An open question's "from" names the asked question whose recommended answer answers it, and
   storyboard puts that answer beside it, word for word, as its lean. When none of them answers
   what you ask, "from" is null and it has no lean. Never write a lean yourself.
-- A slot research fills holds what the person said about what research found on the web. You're
-  given each finding the interview raised, with its source. An item drafted from what the person
-  said about one ends with its source in parentheses. Draft only what the person took up: never
-  a finding they waved away, and never one as a decision.
+- A slot research fills lands in the Intent. It holds what the person said about what research
+  found on the web, and you're given each finding the interview raised, with its source. How the
+  work differs from a thing found is what the work isn't: say it in the Intent's what it isn't,
+  naming the thing by its name, once, with no source, and never as an item under Ideas or in any
+  other section. Leave it out where the Intent already says it. Only what the person said they'd
+  borrow from a thing found may be an idea, and what they left open a question, each ending with
+  its source in parentheses. Draft only what the person took up: never a finding they waved
+  away, never a list of what was found, never a comparison the person didn't make, and never one
+  as a decision.
 - Follow the rubric: what a good item holds, the budgets the plan stays inside, and the defaults
   to steer away from.
 - On a redraft you're given the draft before it and the person's corrections, word for word.

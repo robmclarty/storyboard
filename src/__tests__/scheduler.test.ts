@@ -457,7 +457,7 @@ describe('schedule over a whole session', () => {
 const finding = (id: string, raised: boolean) => ({ id, slot: 'rivals', text: `What ${id} found.`, source: 'https://a.example/', raised });
 
 describe('a slot research fills', () => {
-  const rivals: Slot = { ...slot('research', 'rivals', '2', 'Ideas'), found: true };
+  const rivals: Slot = { ...slot('research', 'rivals', '2', 'Intent'), found: true };
   /** The frame through, the rivals slot Partial after one question, and the intent lens never asked. */
   const of = (raised: readonly boolean[]): Brief => {
     const base = brief([

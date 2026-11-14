@@ -75,7 +75,7 @@ Headings and prose between the questions are for people, and the reader skips th
 | Lens | Slots | Lands in |
 | --- | --- | --- |
 | Frame | Problem, who it's for, what someone makes with it, appetite, no-gos, what done looks like, what it isn't, prior art and existing code | Intent prose; no-gos become Constraints |
-| Research | What already does this, and how the person's idea differs from it | Ideas |
+| Research | What already does this, and how the person's idea differs from it | Intent prose, as what it isn't; what the person would borrow becomes an Idea |
 | Intent | Principles, constraints, decisions (options considered, and why), taste, open questions, ideas | `keyframes.md`: P, C, D, T, Q, I |
 | Behavior | Scenarios and features, acceptance criteria, what's out of scope, the check command | `spec.md`, and Scenarios in `keyframes.md` |
 | Design | The feel, references, palette, type, density, voice, and a pick among style tiles | `design/` tokens and tiles, and Taste items |

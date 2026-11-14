@@ -84,7 +84,7 @@ the web, never the project, so C10 (draft-blind) stands as written.
 
    | Slot | Holds | Impact | Lands in |
    | --- | --- | --- | --- |
-   | rivals | What already does this, and how the person's idea differs from it | 2 | Ideas |
+   | rivals | What already does this, and how the person's idea differs from it | 2 | Intent |
    | methods | The methods and papers that bear on the approach, and what the person takes from them | 2 | Ideas |
 
    A research slot joins the board only once the `researched` entry holds a finding for it. A slot
@@ -100,8 +100,10 @@ the web, never the project, so C10 (draft-blind) stands as written.
    finding about it is still to be raised. Every slot never asked comes first, the intent lens's
    among them, so a second finding is asked after the intent lens's first rounds.
 6. **The draft.** The draft call reads the person's answers, which now include what they said
-   about the findings. A finding the person accepted can land as an Idea or a Question in
-   `keyframes.md`, with its source. It never lands as a Decision: a person decides those.
+   about the findings. How the person's work differs from a thing found is what the work isn't,
+   so it goes in the Intent, naming the thing by its name, once, and no source. What the person
+   would borrow from a thing found can land as an Idea, and what they left open as a Question,
+   each with its source. A finding never lands as a Decision: a person decides those.
 
 ## Provider and tools
 
@@ -140,7 +142,8 @@ another provider refuses before it calls a model, and the `researched` entry not
   refusal for a reply that fails it, like the other four.
 - **`brief`** gains the `researched` entry kind, and a question's finding ids.
 - **`turn`** gains the `research` next step and the event it waits for.
-- **`draft`**'s schema and rubric carry a finding's source onto an Idea or a Question.
+- **`draft`**'s prompt and rubric put a difference from a finding in the Intent, and carry a
+  finding's source onto an Idea or a Question.
 
 ## Build order
 
@@ -186,6 +189,14 @@ calls' tests do. Three tests matter most:
   prefers pages from the last year or two and the thing's own site over an article about it,
   gives a page's date when it shows one, and leaves out what looks gone unless it's still the
   closest thing there is.
+- **`rivals` lands in the Intent** (Rob, 2026-11-13, after the first live interview). The slot
+  landed in Ideas, so the first draft held two Ideas that began "Unlike Momentum, mine ...", each
+  with its source, and the correction on them was "I5 and I6 aren't ideas, they're how mine
+  differs from Momentum, which the Intent and T4 already say". A difference is what the work
+  isn't, so the slot feeds the Intent's "what it isn't" now: the thing is named once, with no
+  source, since the log and `brief.md` keep it and `research.md` will (build step 4). What the
+  person would borrow, or left open, is still an Idea or a Question with its source. `methods`
+  stays as planned until the academic lens is built.
 - **No query call in the first build** (Rob, 2026-11-11). The lens calls read the frame's slots
   directly; the query call comes back only if the searches miss (build step 5).
 

@@ -470,7 +470,7 @@ describe('the call that wrote each entry', () => {
 });
 
 describe('research', () => {
-  const RIVALS: Slot = { ...lens('research', [{ id: 'rivals', holds: 'What already does this', impact: '2', lands: 'Ideas' }])[0]!, found: true };
+  const RIVALS: Slot = { ...lens('research', [{ id: 'rivals', holds: 'What already does this', impact: '2', lands: 'Intent' }])[0]!, found: true };
   const WITH: readonly Slot[] = [...SLOTS.slice(0, 4), RIVALS, ...SLOTS.slice(4)];
   /** Intake, then a frame round that leaves every frame slot asked about and Clear. */
   const FRAME: readonly Event[] = [

@@ -107,6 +107,24 @@ describe('draft', () => {
     expect(system).toContain('held by review');
   });
 
+  test("tells the model that how the work differs from a thing research found is what it isn't, in the Intent, and no Idea", async () => {
+    // The first live interview with research drafted two "Unlike Momentum, mine ..." lines under Ideas.
+    const { models, seen } = stubModels('draft', DRAFTED);
+    const rivals = { id: 'rivals', holds: 'What already does this', clear: 'How it differs from each.', status: 'clear' as const, value: ['Momentum: mine is on the desktop, not in a browser tab.'], lands: 'intent' };
+    const sources = [{ slot: 'rivals', text: 'Momentum greets you by name over a daily photo.', source: 'https://momentum.example/' }];
+    valueOf(await models.draft({ ...INPUT, slots: [...INPUT.slots, rivals], sources }));
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain("What it isn't\n  includes how it differs from a thing research found, when the person said how.");
+    expect(system).toContain('A slot research fills lands in the Intent.');
+    expect(system).toContain("How the\n  work differs from a thing found is what the work isn't: say it in the Intent's what it isn't,\n  naming the thing by its name, once, with no source, and never as an item under Ideas");
+    expect(system).toContain("Only what the person said they'd\n  borrow from a thing found may be an idea, and what they left open a question, each ending with\n  its source in parentheses.");
+    expect(system).toContain("never a list of what was found, never a comparison the person didn't make");
+    expect(system).not.toContain('An item drafted from what the person');
+    const prompt = seen[0]?.prompt ?? '';
+    expect(prompt).toMatch(/"id": "rivals",[^}]*"lands in": "intent"/);
+    expect(prompt).toContain(`What research found that the interview raised, each with the slot it bears on and its source, as JSON:\n\n${JSON.stringify(sources, null, 2)}`);
+  });
+
   test('takes a draft with no open slots when none is open', async () => {
     const { models, seen } = stubModels('draft', { ...DRAFTED, open: [] });
     expect(valueOf(await models.draft({ ...INPUT, open: [] })).open).toEqual([]);

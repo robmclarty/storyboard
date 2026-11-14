@@ -20,7 +20,7 @@ and a resumed session reads it back from there instead of searching again.
 
 | Slot | Holds | Impact | Lands in |
 | --- | --- | --- | --- |
-| rivals | What already does this, and how the person's idea differs from it | 2 | Ideas |
+| rivals | What already does this, and how the person's idea differs from it | 2 | Intent |
 
 ## When a slot is Clear
 
@@ -34,6 +34,7 @@ and a slot the person hasn't touched is Missing.
 Never at the start. Research runs once, when the scheduler is done with the frame, and this lens
 is asked only about what it found: a slot joins the board when a finding bears on it, and is
 asked about while a finding about it is still to be raised, one finding a question, each raised
-once. A slot research found nothing for is never asked about and never drafted as one the
+once. What the person says lands in the Intent, as what the work isn't: how it differs from a
+thing found is no Idea. A slot research found nothing for is never asked about and never drafted as one the
 interview didn't reach. Its slots are impact 2, so once each has been asked about once, the
 intent lens goes on.
