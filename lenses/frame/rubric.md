@@ -8,14 +8,20 @@ open stays open: it becomes a Question with its lean, never a sentence that gues
 
 - It says what the work is and who it's for in its first two sentences, in the person's own
   words where they had good ones.
+- Its first paragraph carries what makes the work this thing and no other of its kind: the one
+  thing the person keeps coming back to, that it would be a different work without. It's said in
+  their words, wherever in the brief it sits: how it should feel, a principle, or what they said
+  about a rival. It may stay as its item in its own section too; the Intent is where a new reader
+  meets it. It's chosen from what the person said, never made up.
 - It names the problem as it stands today before it says what the work does about it.
 - It says what someone makes with it, the file they write, the page they read or the thing they
   hand over, when the person said there is one, since that's often what the work is to them.
 - It says what good looks like as something someone could see happen.
 - It says what the work isn't, the nearest thing someone might mistake it for, when the person
   said; it never invents a neighbour to rule out.
-- It gives the appetite, when the person gave one, as a fact about the work, such as "a few
-  weekends of work", not as a deadline.
+- It gives the appetite whenever the person gave one, as a fact about the work, such as "a few
+  weekends of work", not as a deadline: how much time it's worth and what gives first, both when
+  they gave both. An appetite still partly open is given as far as it goes.
 - It's short: three short paragraphs at most, so the whole plan stays inside keyframes' 2000
   words.
 
@@ -32,6 +38,9 @@ Each no-go is a Constraint, and an agent stops and asks before crossing one.
 
 ## Defaults to steer away from
 
+- An Intent that could describe any work of its kind: "an animated avatar that greets me", when
+  the person kept saying it shows something new and weird every time they look.
+- An Intent with no appetite, when the person gave one.
 - Adjectives with nothing behind them: "a powerful, flexible, easy-to-use tool".
 - "For developers" or "for everyone", when the person named someone narrower.
 - A problem written as the lack of the solution: "There's no tool that does X."

@@ -23,7 +23,12 @@ import { viewOf, type SlotView, type Size, type Work } from './inputs.js';
 // naming the thing and no source: the first live interview with research drafted two "Unlike
 // Momentum, mine ..." lines under Ideas, and the person said they weren't ideas. What the person
 // would borrow from a thing found, or left open, is still an idea or a question ending with its
-// source.
+// source. The Intent also carries what makes the work this thing, from whichever slot holds it, and
+// the appetite whenever that slot holds something: the same interview's first Intent read as any
+// greeting app, since "something unexpected and funny every time I look" sat in the taste slot,
+// which lands in Taste, and the prompt drew the Intent from the Intent's slots alone. It's chosen
+// from the brief, never made up, and no code checks it: telling whether an Intent says it would
+// mean matching the person's words.
 
 /**
  * What holds a constraint or a scenario, as the model gives it: `review`, a person checking it, or
@@ -49,6 +54,17 @@ data, and storyboard writes the file.
   someone makes with it, the problem as it stands today, what done looks like, what it isn't, and
   the appetite. Name what someone makes and what it isn't only when the person said. What it isn't
   includes how it differs from a thing research found, when the person said how.
+- The Intent's first paragraph carries what makes the work this thing and no other of its kind:
+  the one thing the person keeps coming back to, that it would be a different work without. Take
+  it from wherever the brief holds it, a slot that lands in another section included: taste, a
+  principle, or what they said about a thing research found. Say it in their words. It may stay
+  as its item in its own section too, since the Intent is where a new reader meets it. Choose it
+  from what the brief holds and never make one up. An Intent that could describe any work of its
+  kind has left it out.
+- Whenever the appetite slot holds something, the Intent gives it, whatever the slot's status,
+  as a fact about the work: how much time it's worth and what gives first when time runs short,
+  both when the person gave both, and the one they gave when they gave one.
+- The Intent stays three short paragraphs at most, whatever it carries.
 - Each other slot's statements become items in the section it lands in. A no-go is a constraint.
 - Lift a scenario from each statement in the done slot that reads as someone doing something and
   something holding, such as "someone edits a note on a plane, and it syncs once they land", ten

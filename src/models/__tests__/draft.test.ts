@@ -48,6 +48,16 @@ const HELD: Drafted['items'] = [
   { section: 'scenarios', slug: 'offline-edit', text: 'Someone edits a note on a plane, and it syncs once they land.', because: null, heldBy: [{ kind: 'review' }, { kind: 'file', path: 'test/sync.test.ts', text: null }] },
 ];
 
+/** A slot as `draft` is given it: what it holds, Clear unless said, and the section it lands in. */
+const slot = (id: string, lands: string, value: readonly string[], status: 'clear' | 'partial' = 'clear'): Drafting['slots'][number] => ({
+  id,
+  holds: `What the ${id} slot holds`,
+  clear: 'When it is clear.',
+  status,
+  value,
+  lands,
+});
+
 describe('draft', () => {
   test('reaches the frontier model with its schema and room for a whole plan, and gives the items', async () => {
     const { models, seen } = stubModels('draft', DRAFTED);
@@ -123,6 +133,48 @@ describe('draft', () => {
     const prompt = seen[0]?.prompt ?? '';
     expect(prompt).toMatch(/"id": "rivals",[^}]*"lands in": "intent"/);
     expect(prompt).toContain(`What research found that the interview raised, each with the slot it bears on and its source, as JSON:\n\n${JSON.stringify(sources, null, 2)}`);
+  });
+
+  test('tells the model the Intent carries what makes the work this thing, from a slot that lands elsewhere too, and the appetite whenever one was given', async () => {
+    // The first live interview with research, as its brief stood at the first draft (answers.jsonl
+    // lines 5 to 14), with the appetite as the person then gave it in a correction (line 16). That
+    // draft's Intent was an avatar that says "hey rob, let's get to work" and nothing of the weird
+    // and wacky, which the brief held in taste and rivals alone, and the correction on it began
+    // "Missing the heart of it".
+    const heart = 'Weird and wacky: something unexpected and funny every time I look';
+    const appetite = 'Up to a day of work, no more';
+    const slots = [
+      slot('problem', 'intent', ['Today my screen just greets me with nothing, so starting work feels flat', 'Nobody else does anything about it', 'It costs me a bit of mood and momentum at the start of each session']),
+      slot('audience', 'intent', ['Just me, at the start of each work session'], 'partial'),
+      slot('makes', 'intent', ['Nothing: the work is in what the tool does']),
+      slot('appetite', 'intent', [appetite], 'partial'),
+      slot('no-gos', 'constraints', ['Never use all my CPU or RAM at once and lock up my system', 'Never get in the way of starting work: no blocking the screen', 'Never slow startup']),
+      slot('done', 'intent', ['It makes me smile and I start work right away']),
+      slot('scope', 'intent', ['Not a productivity tool', 'Not a widget with useful info like weather or calendar', 'Not a virtual assistant', 'Not a browser new-tab page with a photo and a line of text', "It does nothing useful on purpose: it's only there to make me smile and say hey rob, let's get to work"]),
+      slot('prior-art', 'intent', ['Starts from nothing: an empty folder']),
+      slot('rivals', 'intent', ['Momentum (browser new-tab extension that greets you by name over a daily photo): mine is an animated avatar on my desktop, not a browser tab with a photo and a line of text', 'Unlike Momentum, mine is weird and wacky, something unexpected and funny every time I look, not a calm nice picture', 'Unlike Momentum, no weather, to-dos or quotes']),
+      slot('principles', 'principles', ['Delight over usefulness: it does nothing useful on purpose', 'Light and instant over big and wild: the weirdness never gets to cost startup time or CPU']),
+      slot('constraints', 'constraints', ['Runs only on my own Mac']),
+      slot('decisions', 'decisions', ['An animated avatar on my desktop, chosen over a browser tab with a photo and a line of text', 'It stays on the desktop all session, chosen over greeting me and then leaving on its own'], 'partial'),
+      slot('taste', 'taste', ["It should make me smile and say hey rob, let's get to work", heart, "Never a calm nice picture like Momentum's daily photo", 'Never creepy or mean', 'Never a nagging helper like Clippy', 'Never the same joke twice in a row', 'Weird and wacky should feel delightful and surprising, not unsettling']),
+      slot('questions', 'questions', ['Whether the jokes stay fresh enough that it still makes me smile after weeks'], 'partial'),
+      slot('ideas', 'ideas', ['Moods that change with the time of day or the day of the week', 'Seasonal or holiday gags', 'A different weird character some days', 'Little reactions when I move the mouse near it']),
+    ];
+    const { models, seen } = stubModels('draft', { ...DRAFTED, open: [] });
+    valueOf(await models.draft({ ...INPUT, work: null, size: null, slots, open: [] }));
+    const system = seen[0]?.system ?? '';
+    expect(system).toContain("The Intent's first paragraph carries what makes the work this thing and no other of its kind:\n  the one thing the person keeps coming back to, that it would be a different work without.");
+    expect(system).toContain('Take\n  it from wherever the brief holds it, a slot that lands in another section included: taste, a\n  principle, or what they said about a thing research found. Say it in their words.');
+    expect(system).toContain('It may stay\n  as its item in its own section too');
+    expect(system).toContain('Choose it\n  from what the brief holds and never make one up.');
+    expect(system).toContain('An Intent that could describe any work of its\n  kind has left it out.');
+    expect(system).toContain("Whenever the appetite slot holds something, the Intent gives it, whatever the slot's status,\n  as a fact about the work: how much time it's worth and what gives first when time runs short,\n  both when the person gave both, and the one they gave when they gave one.");
+    expect(system).toContain('The Intent stays three short paragraphs at most');
+    expect(system).toContain('Draft only from what the brief holds.');
+    // The brief the model is sent holds both: the heart in a slot that lands in Taste, and the appetite, still Partial.
+    const brief: unknown = JSON.parse((seen[0]?.prompt ?? '').split('what it holds.\n\n')[1]?.split('\n\nNo slot the interview asked about is open.')[0] ?? 'null');
+    expect(brief).toContainEqual(expect.objectContaining({ id: 'taste', 'lands in': 'taste', value: expect.arrayContaining([heart]) }));
+    expect(brief).toContainEqual(expect.objectContaining({ id: 'appetite', 'lands in': 'intent', status: 'partial', value: [appetite] }));
   });
 
   test('takes a draft with no open slots when none is open', async () => {
