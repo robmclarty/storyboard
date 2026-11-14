@@ -227,7 +227,7 @@ describe('storyboard turn at a terminal', () => {
     expect([code, stderr]).toEqual([0, '']);
     expect(person.prompts).toEqual(['Your answer: ']);
     expect(stdout).toBe(
-      "\nFrame, question 1 of 3 (intake-1):\nWhat is it, and who's it for?\nStopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n",
+      "Thinking…\n\nFrame, question 1 of 3 (intake-1):\nWhat is it, and who's it for?\nStopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n",
     );
     expect(stdout).not.toContain('on stdin');
     expect(disposed).toBe(1);
@@ -253,6 +253,7 @@ describe('storyboard turn at a terminal', () => {
     const person = typing('A notes app.');
     expect(await capture(['turn', ...flags], { ask: person.ask })).toEqual(piped);
     expect(person.prompts).toEqual([]);
+    expect(`${piped.stdout}${piped.stderr}`).not.toContain('…');
   });
 
   test('with no terminal, a turn with nothing piped in prints what is waiting and exits', async () => {
@@ -260,6 +261,7 @@ describe('storyboard turn at a terminal', () => {
     expect(code).toBe(0);
     expect(stdout).toContain('Answer on stdin as a JSON object keyed by these ids: intake-1, intake-2, intake-3, each value your answer in your own words.');
     expect(stdout).not.toContain('Your answer');
+    expect(stdout).not.toContain('Thinking');
   });
 
   test('exits 2 on a done during intake, as it does with no terminal', async () => {

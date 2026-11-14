@@ -214,6 +214,17 @@ describe('a whole interview at a terminal, in one storyboard turn', () => {
     expect(stdout.endsWith(`Accepted: the plan is at ${join(project, 'keyframes.md')}.\n\nPaste keyframes' agent snippet into the file your agents read, such as AGENTS.md, so they read the plan:\n\n${AGENT_SNIPPET}`)).toBe(true);
     expect(stdout).not.toContain('on stdin');
 
+    // One plain line before each turn says what it's doing: the first before anything is shown, the
+    // research after Enter at its stop, the check after the accept, and "Thinking…" before the rest.
+    const doing = stdout.split('\n').filter((line) => ['Thinking…', 'Looking on the web, which takes a few minutes…', 'Checking the draft…'].includes(line));
+    const turns = new Set((await logOf()).map((entry) => (entry as { call: number }).call)).size;
+    expect(doing).toHaveLength(turns);
+    expect(doing[0]).toBe('Thinking…');
+    expect(doing.filter((line) => line !== 'Thinking…')).toEqual(['Looking on the web, which takes a few minutes…', 'Checking the draft…']);
+    expect(stdout.startsWith('Thinking…\n\nFrame, question 1 of 3 (intake-1):')).toBe(true);
+    expect(stdout).toContain('Checking the draft…\n\nAccepted: the plan is at ');
+    expect(['\r', '\u001B'].some((control) => stdout.includes(control))).toBe(false);
+
     // Every kind of prompt came up: intake, an open question's two Enters, a menu, the research, a chunk and the accept.
     expect(prompts.slice(0, 3)).toEqual(['Your answer: ', 'Your answer: ', 'Your answer: ']);
     for (const prompt of ['Your own words, or Enter to see a recommended answer: ', 'Enter takes it, or your own words: ', 'Enter runs it now, or skip to draft without it: ', "What's wrong or missing? Enter passes it: "]) {
@@ -242,8 +253,9 @@ describe('a whole interview at a terminal, in one storyboard turn', () => {
 
   test('skip at the research drafts without it, as --done does', async () => {
     const models = fakeModels();
-    const { code, prompts } = await atTerminal(models, (prompt) => (prompt.startsWith('Enter runs it now') ? 'skip' : typed(prompt)));
+    const { code, stdout, prompts } = await atTerminal(models, (prompt) => (prompt.startsWith('Enter runs it now') ? 'skip' : typed(prompt)));
     expect(code).toBe(0);
+    expect(stdout).not.toContain('Looking on the web');
     expect(prompts.filter((prompt) => prompt.startsWith('Enter runs it now'))).toHaveLength(1);
     expect(models.calls.research).toEqual([]);
     const kinds = await kindsOf();

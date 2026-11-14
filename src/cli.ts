@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import type { Read } from './brief/index.js';
 import { runTurn, type Request, type Shown } from './flow.js';
 import { openModels, settingsOf, type Models, type Settings } from './models/index.js';
-import { promptFor, type Ask, type Reply, type Terminal } from './prompt.js';
+import { promptFor, type Ask, type Reply, type Terminal, type Waiting } from './prompt.js';
 
 /** Where the CLI reads and writes: stdout for what was asked for, stderr for usage problems and errors. */
 export type Io = {
@@ -229,10 +229,26 @@ const saidOf = (reply: Exclude<Reply, { kind: 'stop' }>): Said => {
   }
 };
 
+/** What the terminal says a turn is doing while it runs, when the shell can't tell more. */
+const THINKING = 'Thinking…';
+
+/**
+ * What the turn after a reply is doing, as far as the shell can know without asking the flow:
+ * Enter at the research stop runs the research, an accept checks the draft, and anything else is
+ * a model reading, asking or drafting.
+ */
+const doingAfter = (shown: Waiting, reply: Exclude<Reply, { kind: 'stop' }>): string => {
+  if (reply.kind === 'accept') {
+    return 'Checking the draft…';
+  }
+  return shown.kind === 'research' && reply.kind === 'answers' ? 'Looking on the web, which takes a few minutes…' : THINKING;
+};
+
 /**
  * The interview at a terminal: a turn, what it shows asked at a prompt, and the reply sent with
  * the next turn, until the draft is accepted, no planner is needed, a turn can't go on or the
- * person stops. Stopping exits 0, or 1 when what they stopped at was a refused accept.
+ * person stops. Stopping exits 0, or 1 when what they stopped at was a refused accept. A turn can
+ * take minutes, so one plain line before each says what it's doing; only this path prints it.
  */
 const converse = async (
   terminal: Terminal,
@@ -241,8 +257,10 @@ const converse = async (
   fail: (problem: string) => number,
 ): Promise<number> => {
   let said = first;
+  let doing = THINKING;
   let last: string | undefined;
   for (;;) {
+    terminal.print(`${doing}\n`);
     const shown = await once(said);
     if (!shown.ok) {
       return fail(shown.problem);
@@ -258,6 +276,7 @@ const converse = async (
       terminal.print(value.kind === 'refused' ? '' : 'Stopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n');
       return value.kind === 'refused' ? 1 : 0;
     }
+    doing = doingAfter(value, reply);
     said = saidOf(reply);
   }
 };

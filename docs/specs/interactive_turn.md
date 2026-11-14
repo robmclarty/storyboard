@@ -157,5 +157,12 @@ or settles what it left open, in these places:
   an answer to a question has no letter or digit, so the prompt asks that question again with
   the note "That says nothing, and an answer needs words." rather than send it. Enter is as it
   was, and a reply to a chunk is never held to it.
+- **It says what it's doing while a turn runs.** The page shows nothing between a reply and
+  the next prompt, and research takes minutes. Before each turn the loop prints one plain line:
+  "Thinking…", or "Looking on the web, which takes a few minutes…" after Enter at the research
+  stop, or "Checking the draft…" after an accept. That's as much as the shell can know without
+  asking the flow, so the first turn of a session picked up at the research stop says
+  "Thinking…" too. No spinner, timer or cursor control, and never under `--json`, `--no-input`,
+  `--accept` or piped stdin, whose output is as it was.
 - **Not tried at a real terminal by a person yet.** The tests drive `prompt` and the CLI on
   scripted lines. The bin's line reader, with Ctrl-C and Ctrl-D, is checked by hand.

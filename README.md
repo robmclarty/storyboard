@@ -111,6 +111,9 @@ An answer is one line. End a line with `\` to carry on to the next: the lines ar
 one space. An answer taken by Enter or by number goes into the log as the recommendation's or
 the option's text, word for word.
 
+While a model works it prints one line saying so, such as `Thinking…`, and nothing more until
+the next prompt.
+
 Ctrl-D stops it. The session is in its files, so stopping loses only the replies typed for the
 round in hand, and the next `storyboard turn` shows that round again. `--done` stops the asking
 and drafts on the first turn.
