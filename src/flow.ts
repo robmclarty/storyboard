@@ -109,8 +109,12 @@ const saidOf = (question: Question, answer: string): Said => {
 /** The id a chunk of the draft is replied to under: its place in the draft, counting from 1. */
 const chunkId = (chunk: number): string => `chunk-${chunk + 1}`;
 
-/** The draft's items a correction names, such as `D3`, each once, in the order it names them. */
-const itemsIn = (text: string): readonly string[] => [...new Set(text.match(/\b[PCDTQI][1-9]\d*\b/g) ?? [])];
+/**
+ * The draft's items a correction names, such as `D3` or `S1`, each once, in the order it names
+ * them: an ID of any section the draft call writes items in. A Map part's `M` isn't among them,
+ * since no draft has one yet.
+ */
+const itemsIn = (text: string): readonly string[] => [...new Set(text.match(/\b[PCSDTQI][1-9]\d*\b/g) ?? [])];
 
 /** Takes one event onto the session through the core, and appends the entry it adds. */
 const take = async (context: Context, session: Session, event: Event): Promise<Read<Session>> => {

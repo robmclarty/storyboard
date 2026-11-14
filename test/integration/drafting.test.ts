@@ -180,6 +180,33 @@ describe('from the last asking round to an accepted keyframes.md', () => {
   });
 });
 
+describe('a correction that names Scenarios', () => {
+  const s = session();
+
+  beforeEach(() => s.open());
+  afterEach(() => s.close());
+
+  // The correction at line 19 of the first live interview with research, word for word, which was logged with no items.
+  const CHECKABLE =
+    "Make the scenarios checkable: S1, I start a work session and glance at my desktop, and the avatar says some version of hey rob, let's get to work. S2, I look at it twice in a row, and the second time it shows something different from the first. S3, it runs all session while I work, and my Mac never slows down because of it.";
+
+  test('is logged with the Scenarios it names, and the redraft is given them', async () => {
+    const models = fakeModels();
+    const first = shownAs('chunk', await draftWith(s, models));
+    const next = shownAs('chunk', await s.call(models, { answers: { [first.id]: CHECKABLE } }));
+    expect((await s.log()).at(-1)).toMatchObject({ kind: 'corrected', text: CHECKABLE, items: ['S1', 'S2', 'S3'] });
+    await passAll(s, models, next);
+    expect(models.calls.draft.at(-1)?.corrections).toEqual([{ chunk: first.text, text: CHECKABLE, items: ['S1', 'S2', 'S3'] }]);
+  });
+
+  test('names an item of every section a draft writes, each once, and never a Map part', async () => {
+    const models = fakeModels();
+    const first = shownAs('chunk', await draftWith(s, models));
+    await s.call(models, { answers: { [first.id]: 'P1, C2 and S3 stay; D4 and T5 go, with Q6 and I7. S3 again. M1 is not drafted, and S0 is no item.' } });
+    expect((await s.log()).at(-1)).toMatchObject({ kind: 'corrected', items: ['P1', 'C2', 'S3', 'D4', 'T5', 'Q6', 'I7'] });
+  });
+});
+
 /**
  * A draft that `keyframes check --strict` fails twice over: an item citing a decision the plan
  * doesn't have, which is an error, and an item past keyframes' 60 words, a warning `--strict` fails.

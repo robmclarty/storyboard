@@ -362,6 +362,12 @@ Line 19's correction names S1, S2 and S3, and its `"items"` is empty. The flow f
 with a pattern that has no `S` in it (`itemsIn`, `src/flow.ts:110`). Scenarios came after that
 pattern was written.
 
+**2026-11-13: fixed**, by "fix(flow): record the Scenarios a correction names". The pattern has
+`S` now, so that correction's text records `["S1", "S2", "S3"]`. The items go to the redraft
+beside the correction's words and are checked nowhere else: the log reads any token there, so
+the old line still replays. `M` isn't in the pattern, since the draft call writes no Map part
+yet; it joins when one does.
+
 ## Why the constraints question keeps being the wrong one
 
 Two live runs have now asked a constraints question, and neither asked `constraints-never`, the
