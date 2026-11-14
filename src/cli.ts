@@ -79,7 +79,7 @@ and the round still waits.
 It reaches a local model on Ollama, and a frontier model through the provider you choose. It
 reads these settings from the environment:
 
-  STORYBOARD_LOCAL_MODEL        the local model, such as qwen3.6:35b
+  STORYBOARD_LOCAL_MODEL        the local model, such as qwen3:4b-instruct
   OLLAMA_HOST                   where Ollama runs, such as mini.local
   STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter
   STORYBOARD_FRONTIER_MODEL     the frontier model, in that provider's ids: such as opus for
@@ -147,10 +147,10 @@ const answersOf = (text: string): Readonly<Record<string, string>> | string => {
   try {
     raw = JSON.parse(text);
   } catch {
-    return "stdin isn't JSON: answers come as an object keyed by id, such as {\"intake-1\": \"…\"}";
+    return "stdin isn't JSON: answers come as a JSON object keyed by the id of what was shown, each value text";
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
-    return "stdin isn't a JSON object: answers come keyed by id, such as {\"intake-1\": \"…\"}";
+    return "stdin isn't a JSON object: answers come keyed by the id of what was shown, each value text";
   }
   const answers = Object.entries(raw);
   const odd = answers.find(([, value]) => typeof value !== 'string');
@@ -163,15 +163,23 @@ const answersOf = (text: string): Readonly<Record<string, string>> | string => {
 /** A word with its first letter in uppercase. */
 const capital = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 
-/** A round of questions as text: each id and question, a menu's options with the recommended one marked. */
+/**
+ * A round of questions as text: each id and question, a menu's options with the recommended one
+ * marked. The hint says the answers' shape in words and names the ids, and shows no value: the
+ * first live run's intake answers were a shown "…" sent as it stood.
+ */
 const questionsText = ({ lens, questions }: Extract<Shown, { kind: 'questions' }>): string => {
   const blocks = questions.map(({ id, text, options, recommended }) => {
     const menu = options.map((option) => `  - ${option}${option === recommended ? ' (recommended)' : ''}`);
     const lean = recommended === null || options.includes(recommended) ? [] : [`  Recommended: ${recommended}`];
     return [`${id}: ${text}`, ...menu, ...lean].join('\n');
   });
-  const ids = questions.map((question) => `"${question.id}": "…"`).join(', ');
-  return [`${capital(lens)}, ${questions.length === 1 ? 'one question' : `${questions.length} questions`}:`, ...blocks, `Answer in your own words on stdin, as {${ids}}.`].join('\n\n');
+  const ids = questions.map((question) => question.id).join(', ');
+  const hint =
+    questions.length === 1
+      ? `Answer on stdin as a JSON object keyed by this id: ${ids}, its value your answer in your own words.`
+      : `Answer on stdin as a JSON object keyed by these ids: ${ids}, each value your answer in your own words.`;
+  return [`${capital(lens)}, ${questions.length === 1 ? 'one question' : `${questions.length} questions`}:`, ...blocks, hint].join('\n\n');
 };
 
 /** What a turn shows, as text for a person at a terminal. */
@@ -183,10 +191,10 @@ const textOf = (shown: Shown): string => {
       return [
         `Chunk ${shown.place} of ${shown.of} of the draft:`,
         shown.text,
-        `Reply on stdin as {"${shown.id}": "…"}: a blank reply passes it, and anything else corrects it.`,
+        `Reply on stdin as a JSON object keyed by this id: ${shown.id}. A blank value passes it, and anything else corrects it.`,
       ].join('\n\n');
     case 'accept':
-      return `The playback is over with nothing corrected. Run storyboard turn --accept to write keyframes.md, or correct the last chunk on stdin as {"${shown.id}": "…"}.`;
+      return `The playback is over with nothing corrected. Run storyboard turn --accept to write keyframes.md, or correct the last chunk on stdin, as a JSON object keyed by this id: ${shown.id}, its value what to change.`;
     case 'accepted':
       return [
         `Accepted: the plan is at ${shown.path}.`,

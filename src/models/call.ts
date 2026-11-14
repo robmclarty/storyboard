@@ -85,7 +85,7 @@ const problemOf = (error: unknown): string | undefined => {
   return undefined;
 };
 
-/** Where a call went, for a refusal: `classify, on the local model qwen3.6:35b`. */
+/** Where a call went, for a refusal: `classify, on the local model qwen3:4b-instruct`. */
 const whereOf = ({ id, provider, model }: Reach & { readonly id: string }): string =>
   `${id}, on the ${provider === 'ollama' ? 'local' : 'frontier'} model ${model}`;
 

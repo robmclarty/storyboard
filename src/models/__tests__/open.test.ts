@@ -61,7 +61,7 @@ describe('settingsOf', () => {
     const env = { ...ENV, STORYBOARD_FRONTIER_PROVIDER: 'anthropic', STORYBOARD_LOCAL_MODEL: undefined, ANTHROPIC_API_KEY: ' ' };
     const problem = problemOf(settingsOf(env));
     expect(problem).toContain('storyboard needs these settings in the environment');
-    expect(problem).toContain('STORYBOARD_LOCAL_MODEL: the local model');
+    expect(problem).toContain('STORYBOARD_LOCAL_MODEL: the local model, such as qwen3:4b-instruct\n');
     expect(problem).toContain("ANTHROPIC_API_KEY: the key for Anthropic's API");
     expect(problem).not.toContain('OLLAMA_HOST');
     expect(problem).not.toContain('STORYBOARD_FRONTIER_MODEL');

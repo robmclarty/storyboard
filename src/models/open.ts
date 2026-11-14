@@ -75,7 +75,7 @@ const isProvider = (name: string): name is Provider => Object.hasOwn(PROVIDERS, 
 const variablesOf = (provider: Provider): readonly (readonly [string, string])[] => {
   const { model, key } = PROVIDERS[provider];
   return [
-    ['STORYBOARD_LOCAL_MODEL', 'the local model, such as qwen3.6:35b'],
+    ['STORYBOARD_LOCAL_MODEL', 'the local model, such as qwen3:4b-instruct'],
     ['OLLAMA_HOST', "where Ollama runs, such as mini.local, or 127.0.0.1:11434 when it's this machine"],
     ['STORYBOARD_FRONTIER_MODEL', model],
     ...(key === undefined ? [] : [key]),

@@ -124,6 +124,27 @@ describe('a whole interview through storyboard turn', () => {
     });
   });
 
+  test('as text, each hint says the reply as a JSON object keyed by the id it names, and none shows a value to copy', async () => {
+    // The first round after intake is phrased as one question, so a round of one is among the hints.
+    const models = fakeModels({ phrase: [[{ slots: ['makes'], text: 'What does someone end up with?', options: [], recommended: 'A file they keep.', findings: [] }]] });
+    const hints: string[] = [];
+    let { shown } = await turn(models, '');
+    for (let calls = 1; shown.kind !== 'accept'; calls += 1) {
+      expect(calls).toBeLessThan(CALLS);
+      hints.push((await say(models, '')).stdout);
+      ({ shown } = await turn(models, replyTo(shown)));
+    }
+    hints.push((await say(models, '')).stdout);
+    expect(hints[0]?.endsWith('\n\nAnswer on stdin as a JSON object keyed by these ids: intake-1, intake-2, intake-3, each value your answer in your own words.\n')).toBe(true);
+    expect(hints.some((hint) => hint.endsWith('\n\nAnswer on stdin as a JSON object keyed by this id: makes-2, its value your answer in your own words.\n'))).toBe(true);
+    expect(hints.find((hint) => hint.startsWith('Chunk 1 of '))?.endsWith('\n\nReply on stdin as a JSON object keyed by this id: chunk-1. A blank value passes it, and anything else corrects it.\n')).toBe(true);
+    expect(hints.at(-1)).toBe(
+      `The playback is over with nothing corrected. Run storyboard turn --accept to write keyframes.md, or correct the last chunk on stdin, as a JSON object keyed by this id: ${shown.kind === 'accept' ? shown.id : ''}, its value what to change.\n`,
+    );
+    expect(hints.join('')).not.toContain('…');
+    expect(hints.join('')).not.toContain('{"');
+  });
+
   test('exits 1 on an accept its check refuses, and writes nothing', async () => {
     const long = { section: 'principles' as const, slug: 'long', text: `Local over synced, ${'because it matters '.repeat(20)}`.trim(), because: null };
     const models = fakeModels({ draft: [{ intent: 'Notes for one person.', items: [long], open: [] }, { intent: 'Notes for one person.', items: [long], open: [] }] });

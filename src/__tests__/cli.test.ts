@@ -90,6 +90,8 @@ describe('run', () => {
     expect(stdout).toContain('storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]');
     expect(stdout).toContain('--no-input       never ask, even at a terminal');
     expect(stdout).toContain('A line ending in \\ carries on to the next, and the lines are joined with\none space.');
+    expect(stdout).toContain('STORYBOARD_LOCAL_MODEL        the local model, such as qwen3:4b-instruct');
+    expect(stdout).not.toContain('…');
     expect(stdout).toContain('STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter');
     expect(stdout).toContain('STORYBOARD_FRONTIER_MODEL');
     expect(stdout).toContain('OPENROUTER_API_KEY');
@@ -115,7 +117,7 @@ describe('storyboard turn', () => {
     const { code, stdout, stderr } = await capture(['turn']);
     expect([code, stderr]).toEqual([0, '']);
     expect(stdout).toContain("intake-1: What is it, and who's it for?");
-    expect(stdout).toContain('Answer in your own words on stdin, as {"intake-1": "…", "intake-2": "…", "intake-3": "…"}.');
+    expect(stdout).toContain('Answer on stdin as a JSON object keyed by these ids: intake-1, intake-2, intake-3, each value your answer in your own words.');
     expect(await readdir(join(cwd, '.storyboard'))).toEqual([basename(cwd)]);
     expect(disposed).toBe(1);
   });
@@ -172,8 +174,8 @@ describe('storyboard turn', () => {
   });
 
   test.each([
-    ['not JSON', 'yes', "stdin isn't JSON"],
-    ['a list', '["yes"]', "stdin isn't a JSON object"],
+    ['not JSON', 'yes', "stdin isn't JSON: answers come as a JSON object keyed by the id of what was shown, each value text\n"],
+    ['a list', '["yes"]', "stdin isn't a JSON object: answers come keyed by the id of what was shown, each value text\n"],
     ['an answer that is not text', '{"intake-1": 3}', 'the answer under "intake-1" isn\'t text'],
   ])('exits 2 on stdin that is %s', async (_, stdin, said) => {
     const { code, stderr } = await capture(['turn'], { stdin });
@@ -256,7 +258,7 @@ describe('storyboard turn at a terminal', () => {
   test('with no terminal, a turn with nothing piped in prints what is waiting and exits', async () => {
     const { code, stdout } = await capture(['turn'], { stdin: '' });
     expect(code).toBe(0);
-    expect(stdout).toContain('Answer in your own words on stdin, as {"intake-1": "…", "intake-2": "…", "intake-3": "…"}.');
+    expect(stdout).toContain('Answer on stdin as a JSON object keyed by these ids: intake-1, intake-2, intake-3, each value your answer in your own words.');
     expect(stdout).not.toContain('Your answer');
   });
 

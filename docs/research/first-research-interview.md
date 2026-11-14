@@ -315,6 +315,12 @@ observations from the log, and none of them is fixed here.
   model only runs `classify`, so a small one is enough.
 - **Still there.** `src/cli.ts:52` and `src/models/open.ts:78` give `qwen3.6:35b` as their
   example, and the CLI's hints still print `"…"`.
+- **2026-11-13: both gone**, by "fix(cli): name a small local model, and stop showing "…" as an
+  answer". The help and the missing-setting message name `qwen3:4b-instruct`. The hints for a
+  round, a chunk and the accept, and the two errors for stdin that isn't a JSON object, say the
+  shape in words and name the ids, with no value to copy: "Answer on stdin as a JSON object
+  keyed by these ids: intake-1, intake-2, intake-3, each value your answer in your own words."
+  What `--json` prints is as it was.
 
 ### 8. Three findings were never raised
 
