@@ -1,8 +1,8 @@
 # Frame: rubric
 
 The frame's slots draft the plan's Intent, the prose a new teammate reads first, and its no-gos
-draft Constraints. Everything here holds only what the person said or confirmed. A slot they left
-open stays open: it becomes a Question with its lean, never a sentence that guesses.
+draft Constraints. Everything here holds only what the person said or confirmed. Missing background stays in the
+brief. An unresolved choice becomes a Question with its lean.
 
 ## A good Intent
 
@@ -13,7 +13,9 @@ open stays open: it becomes a Question with its lean, never a sentence that gues
   their words, wherever in the brief it sits: how it should feel, a principle, or what they said
   about a rival. It may stay as its item in its own section too; the Intent is where a new reader
   meets it. It's chosen from what the person said, never made up.
-- It names the problem as it stands today before it says what the work does about it.
+- Describe the current routine only if the person gave it. When the brief gives only a proposed
+  solution, leave today's routine out. An empty slot tells you nothing about reality.
+- Say each fact once in the Intent. Leave the detailed steps of a successful run to Scenarios.
 - It says what someone makes with it, the file they write, the page they read or the thing they
   hand over, when the person said there is one, since that's often what the work is to them.
 - It says what good looks like as something someone could see happen.

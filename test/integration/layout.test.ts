@@ -59,6 +59,8 @@ describe('the rings: fallow.toml zones, scanned on a real tree', () => {
     ['src/scheduler/next.ts', "import { place } from '../place.js';\nexport const next = place;\n", []],
     ['src/scheduler/index.ts', "export { next } from './next.js';\n", []],
     // An edge imports the core, and nothing else.
+    ['src/repo.ts', "import { place } from './place.js';\nexport const read = place;\n", []],
+    ['src/repo/scan.ts', "import { save } from '../store/index.js';\nexport const scan = save;\n", ['import:store']],
     ['src/store/save.ts', "import { next } from '../scheduler/index.js';\nexport const save = next;\n", []],
     ['src/store/index.ts', "export { save } from './save.js';\n", []],
     ['src/models/call.ts', "import { save } from '../store/index.js';\nexport const call = save;\n", ['import:store']],
@@ -77,6 +79,9 @@ describe('the rings: fallow.toml zones, scanned on a real tree', () => {
       "import { call } from './models/index.js';\nimport { save } from './store/index.js';\nexport const flow = [call, save];\n",
       [],
     ],
+    ['src/parts.ts', "import { read } from './repo.js';\nexport const parts = read;\n", []],
+    ['src/review.ts', "import { save } from './store/index.js';\nexport const review = save;\n", []],
+    ['src/adapters.ts', leaf('adapters'), []],
     ['src/research.ts', "import { call } from './models/index.js';\nexport const research = call;\n", []],
     ['src/acp/serve.ts', "import { flow } from '../flow.js';\nexport const serve = flow;\n", []],
     ['src/prompt.ts', "import { flow } from './flow.js';\nexport const prompt = flow;\n", []],
@@ -140,6 +145,7 @@ describe('the doors: rules/, scanned on a real tree', () => {
   const CASES: readonly Case[] = [
     ['src/store.ts', WRITE, []],
     ['src/store/write.ts', WRITE, []],
+    ['src/repo.ts', WRITE, ['writes-only-in-store']],
     ['src/emit/write.ts', WRITE, ['writes-only-in-store']],
     ['src/keyframes.ts', SPAWN, []],
     ['src/keyframes/check.ts', SPAWN, []],

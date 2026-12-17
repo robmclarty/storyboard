@@ -48,6 +48,8 @@ type Place = { readonly path: string; readonly planned: boolean };
 /** An item the drafting model wrote, as data. */
 type Item = {
   readonly section: Section;
+  /** Confirmed source in an existing project. Only the session's source table uses it. */
+  readonly origin?: string | null | undefined;
   /** A short name for it, which the emitter makes a slug that no other item in the plan has. */
   readonly slug: string;
   readonly text: string;
@@ -301,3 +303,12 @@ export const unheldConstraints = (draft: Draft): readonly string[] =>
   named(draft)
     .filter(({ section }) => section === 'constraints')
     .flatMap(({ items }) => items.filter(({ item }) => item.heldBy === undefined).map(({ id, slug }) => `${id} (${slug})`));
+
+/** Use the actual IDs and unique slugs after emission. Keep unused selections visible too. */
+export const sourceRows = (draft: Draft, selected: readonly string[]) => {
+  const items = named(draft).flatMap((section) => section.items);
+  return selected.map((source) => ({
+    source,
+    ids: items.filter(({ item }) => item.origin === source).map(({ id, slug }) => `${id} (${slug})`),
+  }));
+};

@@ -176,6 +176,13 @@ describe('phrase', () => {
       expect(seen[0]?.prompt).not.toContain('What research found');
     });
 
+    test('keeps a comparison and a method separate so each gets its own answer and source', async () => {
+      const method = { id: 'academic-1', slot: 'methods', text: 'A study on searching notes.', source: 'https://example.org/paper' };
+      const { models } = stubModels('phrase', { questions: [{ ...RAISING, slots: ['rivals', 'methods'], findings: ['competitive-1'] }] });
+      const round = { ...FOUND, round: ['rivals', 'methods'], findings: [...FINDINGS, method] };
+      expect(problemOf(await models.phrase(round))).toContain('combines findings from different slots');
+    });
+
     test.each([
       ['a question about a slot with findings that raises none', [RAISING], 'raises 0 of them, where it raises one'],
       ['a question that raises two', [{ ...RAISING, findings: ['competitive-1', 'competitive-2'] }], 'raises 2 of them'],

@@ -1,14 +1,16 @@
 import { join } from 'node:path';
 
-import { saysNothing, type Brief, type Question, type Read, type Stamp } from './brief/index.js';
+import { snapshot, saysNothing, type Brief, type Question, type Read, type Stamp } from './brief/index.js';
 import { acceptPlan, draftPlan } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
 import { AGENT_SNIPPET } from './keyframes.js';
 import { LENSES, loadLenses, type Lens } from './lens.js';
 import type { Models, Phrased, Said, SlotView } from './models/index.js';
-import { research, RESEARCHING } from './research.js';
+import { confirmedSources, existingQuestions, renderSurvey } from './place.js';
+import { readRepo } from './repo.js';
+import { nextFindings, research, RESEARCHING } from './research.js';
 import { PACING } from './scheduler.js';
-import { openStore, type Store } from './store.js';
+import { openStore, savedRound, type Store } from './store.js';
 import { resume, turn, type Event, type Next, type Session } from './turn.js';
 
 // One `storyboard turn` call (D10 (one-turn-command)). It loads the session from its files, takes
@@ -30,6 +32,7 @@ const ORDER = ['frame', 'research', 'intent'];
 
 /** What one call needs from outside: the models, and the clock. */
 export type Deps = {
+  readonly progress?: (line: string) => void;
   readonly models: Models;
   /** The time, as the log stamps it. */
   readonly now: () => string;
@@ -50,6 +53,15 @@ export type Request = {
   readonly done: boolean;
   /** The person has accepted the draft: write `keyframes.md`. */
   readonly accept: boolean;
+  readonly quick?: boolean;
+  readonly existing?: boolean;
+  readonly from?: readonly string[];
+  readonly methods?: boolean;
+  readonly skipResearch?: boolean;
+  /** The terminal restores saved answers itself to preserve question numbering. */
+  readonly interactive?: boolean;
+  /** On an interactive resume, wait for the person at the checkpoint. */
+  readonly waitForResearch?: boolean;
 };
 
 /** What the call shows the person once it stops. */
@@ -74,6 +86,8 @@ export type Shown =
 
 /** What a call works with: the models, the session's store, the lenses, the request and the call's stamp. */
 type Context = {
+  readonly progress: Deps['progress'];
+  readonly now: Deps['now'];
   readonly models: Models;
   readonly store: Store;
   readonly lenses: readonly Lens[];
@@ -118,7 +132,11 @@ const itemsIn = (text: string): readonly string[] => [...new Set(text.match(/\b[
 
 /** Takes one event onto the session through the core, and appends the entry it adds. */
 const take = async (context: Context, session: Session, event: Event): Promise<Read<Session>> => {
-  const taken = turn(session, event, context.stamp);
+  // Include model and check time in the milestones people wait for.
+  const stamp = event.kind === 'drafted' || event.kind === 'accepted'
+    ? { ...context.stamp, at: context.now() }
+    : context.stamp;
+  const taken = turn(session, event, stamp);
   if (!taken.ok) {
     return taken;
   }
@@ -149,6 +167,13 @@ const answer = async (
   if (empty.length > 0) {
     return refused(wordless(empty, questions));
   }
+  if (session.brief.size === null) {
+    // Preserve the original answer in the log. Explicit --from choices are additional evidence.
+    for (const item of confirmedOf(session)) {
+      said.unshift({ asked: 'Previously confirmed project rule, subject to the following answers', about: [], answer: item.text });
+    }
+  }
+  context.progress?.('Reading your answers…');
   const updates = await context.models.interpret({ slots: viewsOf(context, session.brief), said });
   if (!updates.ok) {
     return updates;
@@ -178,6 +203,7 @@ const reply = async (context: Context, session: Session, answers: readonly (read
   if (text.trim() === '') {
     return session.next.kind === 'play' ? take(context, session, { kind: 'passed' }) : { ok: true, value: session };
   }
+  context.progress?.('Applying your correction…');
   const updates = await context.models.interpret({ slots: viewsOf(context, session.brief), said: [{ asked: now.text, about: [], answer: text }] });
   if (!updates.ok) {
     return updates;
@@ -195,6 +221,24 @@ const hear = async (context: Context, session: Session): Promise<Read<Session>> 
   const given = answers.filter(([, text]) => text.trim() !== '');
   if (given.length === 0) {
     return { ok: true, value: session };
+  }
+  if (next.kind === 'research' && given.length === 1 && given[0]?.[0] === 'frame') {
+    const text = given[0][1];
+    if (saysNothing(text)) {
+      return refused('A correction to the brief needs words.');
+    }
+    context.progress?.('Updating the brief…');
+    const updates = await context.models.interpret({
+      slots: viewsOf(context, session.brief),
+      said: [{ asked: snapshot(session.brief), about: [], answer: text }],
+    });
+    if (!updates.ok) {
+      return updates;
+    }
+    if (!updates.value.length) {
+      return refused('That left the brief unchanged. Say which detail to change, or continue.');
+    }
+    return take(context, session, { kind: 'reframed', text, updates: updates.value });
   }
   if (next.kind !== 'answer') {
     return refused(`no questions are waiting for answers, so these can't be taken: ${given.map(([id]) => id).join(', ')}`);
@@ -222,14 +266,19 @@ const phrase = async (context: Context, session: Session, next: Extract<Next, { 
     slots: viewsOf(context, session.brief),
     bank,
     asked: session.brief.questions.map((question) => question.text),
-    findings: session.brief.findings
-      .filter((finding) => !finding.raised && next.slots.includes(finding.slot))
-      .map(({ id, slot, text, source }) => ({ id, slot, text, source })),
+    findings: nextFindings(session.brief.findings, next.slots),
   });
   if (!phrased.ok) {
     return phrased;
   }
   return { ok: true, value: { kind: 'asked', questions: phrased.value.map((question) => askedOf(context, session.brief, next.lens, question)) } };
+};
+
+const confirmedOf = ({ entries }: Session) => entries[0]?.kind === 'asked' ? entries[0].confirmed ?? [] : [];
+
+const quickSession = (session: Session): boolean => {
+  const first = session.entries[0];
+  return first?.kind === 'asked' && first.quick === true;
 };
 
 /** The event a model makes for what comes next, or null when it's the person's turn. */
@@ -238,21 +287,51 @@ const eventFor = async (context: Context, session: Session): Promise<Read<Event>
   switch (next.kind) {
     case 'intake': {
       const lens = context.lenses.find((each) => each.name === next.lens);
-      return { ok: true, value: { kind: 'asked', questions: lens === undefined ? [] : intakeQuestions(lens) } };
+      let questions = lens === undefined ? [] : intakeQuestions(lens);
+      let confirmed: readonly { source: string; text: string }[] = [];
+      if (context.request.existing) {
+        const survey = await readRepo(context.request.project);
+        if (!survey.ok) {
+          return survey;
+        }
+        const selected = confirmedSources(context.request.from ?? [], survey.value);
+        if (!selected.ok) return selected;
+        confirmed = selected.value;
+        const saved = await context.store.save('sources.md', renderSurvey(survey.value));
+        if (!saved.ok) {
+          return saved;
+        }
+        const unconfirmed = survey.value.items.filter((item) => !confirmed.some((pick) => pick.source === item.source));
+        questions = existingQuestions({ ...survey.value, items: unconfirmed }, questions);
+        if (confirmed.length) {
+          const rows = confirmed.map((pick) => `- ${pick.text} (${pick.source})`).join('\n');
+          questions = questions.map((question, index) => index === 0
+            ? { ...question, text: `Selected for the root plan\n${rows}\n\n${question.text}` }
+            : question);
+        }
+      }
+      return { ok: true, value: { kind: 'asked', questions, ...(confirmed.length ? { confirmed } : {}), ...(context.request.quick ? { quick: true } : {}) } };
     }
     case 'classify':
+      context.progress?.(snapshot(session.brief, true));
       return classifyIntake(context.models, session.entries);
     case 'ask':
+      context.progress?.(`Preparing questions about ${next.slots.map((id) => id.replaceAll('-', ' ')).join(', ')}…`);
       return phrase(context, session, next);
     case 'research':
+      if (context.request.skipResearch) {
+        return { ok: true, value: { kind: 'researched', findings: [], notes: ['Skipped web research.'] } };
+      }
+      if (context.researchNow) context.progress?.('Looking on the web, which takes a few minutes…');
       return context.researchNow
         ? {
             ok: true,
-            value: await research(context.models, context.stamp.at.slice(0, 10), viewsOf(context, session.brief), session.slots.filter((slot) => slot.found === true)),
+            value: await research(context.models, context.stamp.at.slice(0, 10), viewsOf(context, session.brief), session.slots.filter((slot) => slot.found === true), context.request.methods),
           }
         : null;
     case 'draft':
-      return draftPlan({ models: context.models, store: context.store, name: context.request.slug, lenses: context.lenses }, session.brief, next);
+      context.progress?.(next.previous === null ? 'Drafting keyframes.md…' : 'Checking what changed…');
+      return draftPlan({ models: context.models, store: context.store, name: context.request.slug, lenses: context.lenses, confirmed: confirmedOf(session) }, session.brief, { ...next, quick: quickSession(session) });
     default:
       return null;
   }
@@ -268,7 +347,7 @@ const carry = async (context: Context, start: Session): Promise<Read<Session>> =
   let session = start;
   let done = context.request.done;
   for (;;) {
-    const due = done && doneNow(session);
+    const due = (done || (quickSession(session) && session.brief.size !== null)) && doneNow(session);
     const event = due ? DONE : await eventFor(context, session);
     if (event === null) {
       return { ok: true, value: session };
@@ -278,6 +357,9 @@ const carry = async (context: Context, start: Session): Promise<Read<Session>> =
       return taken;
     }
     done = done && !due;
+    if (event.ok && event.value.kind === 'researched') {
+      for (const note of event.value.notes) context.progress?.(note);
+    }
     session = taken.value;
   }
 };
@@ -301,7 +383,7 @@ const shownOf = (context: Context, session: Session): Read<Shown> => {
     case 'no-planner':
       return { ok: true, value: { kind: 'no-planner', message: NO_PLANNER, work: brief.work, size: brief.size } };
     case 'research':
-      return { ok: true, value: { kind: 'research', message: RESEARCHING } };
+      return { ok: true, value: { kind: 'research', message: `${snapshot(brief)}\n\n${RESEARCHING}` } };
     default:
       return refused(`the session stopped while waiting for ${next.kind}`);
   }
@@ -315,7 +397,8 @@ const accept = async (context: Context, session: Session): Promise<Reached> => {
   if (session.next.kind !== 'accept') {
     return { session, result: refused(`there's no draft to accept yet: the playback has to end with nothing corrected, and the session is at ${session.next.kind}`) };
   }
-  const accepted = await acceptPlan(context.store);
+  context.progress?.('Checking the draft…');
+  const accepted = await acceptPlan(context.store, session.phase.draft?.plan);
   if (!accepted.ok) {
     return { session, result: { ok: true, value: { kind: 'refused', problem: accepted.problem } } };
   }
@@ -325,8 +408,17 @@ const accept = async (context: Context, session: Session): Promise<Reached> => {
 
 /** Takes what the person said, carries the session on until it's their turn again, and accepts when asked. */
 const drive = async (context: Context, start: Session): Promise<Reached> => {
+  if (context.request.accept) {
+    if (context.request.done || context.request.skipResearch || Object.keys(context.request.answers).length > 0) {
+      return { session: start, result: refused('Use --accept alone after reviewing the draft.') };
+    }
+    return accept(context, start);
+  }
   if (context.request.done && start.brief.size === null && Object.values(context.request.answers).every((text) => text.trim() === '')) {
     return { session: start, result: refused("\"done\" can't come during intake: its answers come first") };
+  }
+  if (context.request.skipResearch && (start.next.kind !== 'research' || context.request.done || Object.keys(context.request.answers).length > 0)) {
+    return { session: start, result: refused('Use --skip-research alone at the research checkpoint.') };
   }
   const heard = await hear(context, start);
   if (!heard.ok) {
@@ -336,16 +428,11 @@ const drive = async (context: Context, start: Session): Promise<Reached> => {
   if (!carried.ok) {
     return { session: heard.value, result: carried };
   }
-  return context.request.accept ? accept(context, carried.value) : { session: carried.value, result: shownOf(context, carried.value) };
+  return { session: carried.value, result: shownOf(context, carried.value) };
 };
 
-/**
- * Runs one turn of the interview for the session `slug` in the project folder `project`: it takes
- * what the person said, carries the session on until it's their turn again, and gives what to show
- * them. A turn that stops short keeps every entry it appended, so the next call carries on from
- * there, and renders `brief.md` all the same.
- */
-export const runTurn = async ({ models, now }: Deps, request: Request): Promise<Read<Shown>> => {
+/** Read the saved session without advancing it, contacting a model or writing a file. */
+export const loadSession = async (request: Pick<Request, 'project' | 'slug'>): Promise<Read<{ store: Store; session: Session; lenses: readonly Lens[] }>> => {
   const lenses = await loadLenses(LENSES, ORDER);
   if (!lenses.ok) {
     return lenses;
@@ -369,18 +456,53 @@ export const runTurn = async ({ models, now }: Deps, request: Request): Promise<
   if (!resumed.ok) {
     return fromFile('answers.jsonl', resumed);
   }
+  return { ok: true, value: { store: store.value, session: resumed.value, lenses: lenses.value } };
+};
+
+export const runTurn = async ({ models, now, progress }: Deps, request: Request): Promise<Read<Shown>> => {
+  const loaded = await loadSession(request);
+  if (!loaded.ok) {
+    return loaded;
+  }
+  const { store, session: initial, lenses } = loaded.value;
+  if (request.from?.length && initial.entries.length > 0) {
+    return refused('Use --from when starting a new session. Resume this one without --from.');
+  }
+  if (request.quick && initial.entries.length && !quickSession(initial)) {
+    return refused('This interview is already underway. Use --done to draft now, or --quick with a new session name.');
+  }
+  let answers = request.answers;
+  const waiting = initial.next;
+  if (waiting.kind === 'answer' && !request.accept && (!request.interactive || request.done)) {
+    const pending = await savedRound(store, waiting.questions.map((q) => q.id));
+    if (!pending.ok) return pending;
+    if (request.done || Object.values(answers).some((text) => text.trim())) {
+      answers = { ...pending.value, ...answers };
+    } else if (!request.skipResearch) {
+      const remaining = waiting.questions.filter((q) => !Object.hasOwn(pending.value, q.id));
+      if (remaining.length && remaining.length < waiting.questions.length) {
+        return { ok: true, value: { kind: 'questions', lens: lensOf(initial.brief, remaining[0]), questions: remaining } };
+      }
+    }
+  }
   const context: Context = {
+    progress,
+    now,
     models,
-    store: store.value,
-    lenses: lenses.value,
-    request,
-    stamp: { call: resumed.value.call + 1, at: now() },
-    researchNow: resumed.value.next.kind === 'research',
+    store,
+    lenses,
+    request: { ...request, answers },
+    stamp: { call: initial.call + 1, at: now() },
+    researchNow: initial.next.kind === 'research' && !request.waitForResearch && !Object.hasOwn(request.answers, 'frame'),
   };
-  const { session, result } = await drive(context, resumed.value);
+  const { session, result } = await drive(context, initial);
   if (session.entries.length === 0) {
     return result;
   }
-  const rendered = await store.value.render(session.brief);
+  if (waiting.kind === 'answer' && session.entries.length > initial.entries.length) {
+    const cleared = await store.save('pending.json', '{}');
+    if (!cleared.ok) return cleared;
+  }
+  const rendered = await store.render(session.brief);
   return rendered.ok ? result : rendered;
 };

@@ -1,19 +1,27 @@
-import { constants } from 'node:fs';
-import { appendFile, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { appendFile, lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readLog, renderBrief, writeEntry, type Brief, type Entry, type Read } from './brief/index.js';
 
 // The store, the only module that writes files. During an interview it writes only inside the
 // session's folder, `.storyboard/<slug>/` in the project: the answers log, `brief.md` and the
-// staged draft. Accepting is the one write outside it, a copy of the staged draft to the project's
-// `keyframes.md` that never lands over one already there (C4 (write-on-accept)).
+// staged draft. Only an acceptance can publish a plan, a part or a spec outside the
+// session. None may replace an existing file (C4 (write-on-accept)).
 
 /** The plan's file name, staged and accepted alike. */
 const PLAN = 'keyframes.md';
 
+/** Additional session records. Only feedback is a log, the others are current snapshots. */
+type RecordName = 'behavior.json' | 'sources.md' | 'feedback.jsonl' | 'pending.json' | 'spec.md';
+
+type Part = { readonly concern: string; readonly folder: string; readonly plan: string; readonly sources: string };
+
 /** A session's files on disk. Every call writes only the paths it names, and creates the folder it needs. */
 export type Store = {
+  /** Reads one session record, or the empty string before its first write. */
+  readonly read: (name: RecordName) => Promise<Read<string>>;
+  /** Appends feedback or replaces the current snapshot, preserving the caller's text exactly. */
+  readonly save: (name: RecordName, text: string) => Promise<Read<void>>;
   /** The answers log's entries, in order, or none before the session's first write. It writes nothing. */
   readonly load: () => Promise<Read<readonly Entry[]>>;
   /** Adds one entry to the end of the log, leaving every line before it as it was (D11 (log-is-truth)). */
@@ -27,8 +35,16 @@ export type Store = {
   readonly stage: (text: string) => Promise<Read<string>>;
   /** The folder a draft is staged in, as `stage` gives it, so a later call can check what's there. It writes nothing. */
   readonly staged: string;
-  /** Copies the staged draft to the project's `keyframes.md`, and gives its path. */
-  readonly accept: () => Promise<Read<string>>;
+  /** Copies the staged draft to the project's `keyframes.md`, checking it against the reviewed bytes when available. */
+  readonly accept: (expected?: string) => Promise<Read<string>>;
+  /** Check that a follow-up is still based on the published root. */
+  readonly matchesRoot: (expected: string) => Promise<boolean>;
+  /** Publishes a reviewed spec, refusing to overwrite one. */
+  readonly publishSpec: (text: string) => Promise<Read<string>>;
+  /** Stage a part and its source table, or confirm the current pair matches a previous preview. */
+  readonly stagePart: (part: Part, accept: boolean) => Promise<Read<string>>;
+  /** Publish a reviewed part without following links or overwriting an existing plan. */
+  readonly publishPart: (part: Part) => Promise<Read<string>>;
 };
 
 const DONE: Read<void> = { ok: true, value: undefined };
@@ -49,6 +65,39 @@ const unlessMissing = async <T, U>(call: () => Promise<T>, missing: U): Promise<
     }
     throw error;
   }
+};
+
+/** Create each permitted directory separately. A symlink is never a directory here. */
+const descend = async (root: string, names: readonly string[], create: boolean): Promise<string> => {
+  const [head, ...rest] = names;
+  if (head === undefined) return root;
+  if (!SLUG.test(head)) throw new Error('A plan folder must stay inside the project.');
+  const path = join(root, head);
+  const found = await unlessMissing(() => lstat(path), undefined);
+  if (!found && create) await mkdir(path);
+  else if (!found?.isDirectory()) throw new Error(`Expected a directory without links at ${path}`);
+  return descend(path, rest, create);
+};
+
+/** Keep the local plan and its evidence together. An accept never refreshes the preview. */
+const stagePart = async (project: string, slug: string, part: Part, accept: boolean): Promise<Read<string>> => {
+  const target = join(project, part.folder, PLAN);
+  if (await unlessMissing(() => lstat(target), undefined)) {
+    return { ok: false, problem: `A plan already exists at ${target}.` };
+  }
+  const dir = await descend(project, ['.storyboard', slug, 'parts', part.concern], true);
+  const files = [[PLAN, part.plan], ['sources.md', part.sources]] as const;
+  const snapshots = await Promise.all(files.map(async ([name, text]) => {
+    const path = join(dir, name);
+    const found = await unlessMissing(() => lstat(path), undefined);
+    if (found && (!found.isFile() || found.nlink !== 1)) throw new Error(`Expected a file without links at ${path}`);
+    if (accept) return found !== undefined && (await readFile(path, 'utf8')) === text;
+    await writeFile(path, text);
+    return true;
+  }));
+  return snapshots.every(Boolean)
+    ? { ok: true, value: dir }
+    : { ok: false, problem: 'Preview this part with the same sources, scope and purpose before accepting it.' };
 };
 
 /**
@@ -76,6 +125,14 @@ export const openStore = (project: string, slug: string): Read<Store> => {
   return {
     ok: true,
     value: {
+      read: async (name) => ({ ok: true, value: await unlessMissing(() => readFile(join(dir, name), 'utf8'), '') }),
+      save: async (name, text) => {
+        const created = await create();
+        if (created.ok) {
+          await writeFile(join(dir, name), text, { flag: name === 'feedback.jsonl' ? 'a' : 'w' });
+        }
+        return created;
+      },
       load: async () => {
         const text = await unlessMissing(() => readFile(log, 'utf8'), '');
         return readLog(text);
@@ -108,10 +165,49 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         return { ok: true, value: draft };
       },
       staged: draft,
-      accept: async () => {
+      matchesRoot: (expected) => unlessMissing(async () => {
+        const path = join(project, PLAN);
+        return (await lstat(path)).isFile() && (await readFile(path)).equals(Buffer.from(expected));
+      }, false),
+      stagePart: (part, accept) => stagePart(project, slug, part, accept),
+      publishPart: async ({ concern, folder, plan }) => {
+        const shared = folder === `docs/plans/${concern}`;
+        if (!shared && !/^(?:src|lib|apps|packages|services)\/[^/]+$/.test(folder)) {
+          return { ok: false, problem: 'A part needs an existing source folder or a named concern.' };
+        }
+        const destination = await descend(project, folder.split('/'), shared);
+        const target = join(destination, PLAN);
+        try {
+          await writeFile(target, plan, { flag: 'wx' });
+          return { ok: true, value: target };
+        } catch (error) {
+          if (codeOf(error) === 'EEXIST') return { ok: false, problem: `A plan already exists at ${target}.` };
+          throw error;
+        }
+      },
+      publishSpec: async (text) => {
+        const target = join(project, 'spec.md');
+        try {
+          await writeFile(target, text, { flag: 'wx' });
+          return { ok: true, value: target };
+        } catch (error) {
+          if (codeOf(error) === 'EEXIST') {
+            return { ok: false, problem: `there's already a spec.md at ${target}, and publishing never writes over one` };
+          }
+          if (codeOf(error) === 'ENOENT') {
+            return { ok: false, problem: `the project folder ${project} isn't there` };
+          }
+          throw error;
+        }
+      },
+      accept: async (expected) => {
         const target = join(project, PLAN);
         try {
-          await copyFile(join(draft, PLAN), target, constants.COPYFILE_EXCL);
+          const bytes = await readFile(join(draft, PLAN));
+          if (expected !== undefined && !bytes.equals(Buffer.from(expected))) {
+            return { ok: false, problem: 'The staged keyframes.md changed after review. Say what to change to review a fresh draft.' };
+          }
+          await writeFile(target, bytes, { flag: 'wx' });
         } catch (error) {
           if (codeOf(error) === 'EEXIST') {
             return { ok: false, problem: `there's already a keyframes.md at ${target}, and accepting never writes over one` };
@@ -125,4 +221,25 @@ export const openStore = (project: string, slug: string): Read<Store> => {
       },
     },
   };
+};
+
+/** Pending answers are keyed to one exact round and never update the brief until submitted. */
+export const savedRound = async (store: Store, ids: readonly string[]): Promise<Read<Readonly<Record<string, string>>>> => {
+  const read = await store.read('pending.json');
+  if (!read.ok || !read.value) return read.ok ? { ok: true, value: {} } : read;
+  const error = { ok: false as const, problem: 'Could not read pending.json. Check your saved answers before continuing.' };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(read.value);
+  } catch {
+    return error;
+  }
+  if (typeof raw !== 'object' || !raw || Array.isArray(raw)) return error;
+  const saved: Record<string, string> = {};
+  for (const [index, [id, text]] of Object.entries(raw).entries()) {
+    if (ids[index] !== id) return { ok: true, value: {} };
+    if (typeof text !== 'string' || !text.trim()) return error;
+    saved[id] = text;
+  }
+  return { ok: true, value: saved };
 };

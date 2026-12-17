@@ -115,4 +115,12 @@ describe('renderBrief', () => {
   test('before research has run, the brief says nothing of it', () => {
     expect(renderBrief(brief(SESSION))).not.toContain('research');
   });
+
+  test.each(['Skipped web research.', 'The competitive lens could not run.', 'The competitive lens found nothing worth asking about.'])(
+    'keeps the research outcome on replay: %s',
+    (note) => {
+      const replayed = brief([{ kind: 'researched', call: 1, at: AT, findings: [], notes: [note] }]);
+      expect(renderBrief(replayed).endsWith(`## What research found\n\n- ${note}\n`)).toBe(true);
+    },
+  );
 });

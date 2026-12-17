@@ -164,7 +164,9 @@ describe('from the last asking round to an accepted keyframes.md', () => {
     const replayed = played.slice(firstDraft.length);
     expect(replayed).toHaveLength(1);
     expect(replayed[0]?.text).toContain('Notes live in one SQLite file, not one file each.');
-    expect(replayed[0]?.place).toBe(firstDraft.indexOf(correctedChunk) + 1);
+    expect(replayed[0]).toMatchObject({ place: 1, of: 1, id: 'chunk-1' });
+    expect(replayed[0]?.text).toContain('**Before**');
+    expect(replayed[0]?.text).toContain('**Now**');
   });
 
   test('asks for the accept once the replay is passed, then writes a keyframes.md that keyframes check --strict passes', async () => {
@@ -334,6 +336,70 @@ const NO_NETWORK = constraint('no-network', 'It never sends a note off the lapto
 const ONE_FILE = constraint('one-file', 'Every note lives in one SQLite file.');
 const HELD = constraint('no-network', 'It never sends a note off the laptop.', [{ kind: 'file', path: 'test/network.test.ts', text: 'sends nothing' }]);
 
+describe('reviewing a redraft', () => {
+  const s = session();
+  beforeEach(() => s.open());
+  afterEach(() => s.close());
+
+  test('a missing section must be reviewed, and can be restored from the removal notice', async () => {
+    const original = draftOf(HELD);
+    const revised = { ...draftOf(), intent: 'Notes for a novelist.' };
+    const models = fakeModels({ draft: [original, revised, { ...revised, items: [HELD] }] });
+    const first = shownAs('chunk', await draftWith(s, models));
+    const accept = await passAll(s, models, first);
+    if (accept.kind !== 'accept') {
+      throw new Error('expected accept');
+    }
+    const intent = shownAs('chunk', await s.call(models, { answers: { [accept.id]: 'Call the person a novelist.' } }));
+    expect(intent).toMatchObject({ place: 1, of: 2 });
+    expect(intent.text).toContain('**Now** Notes for a novelist.');
+    const removed = shownAs('chunk', await s.call(models, { answers: { [intent.id]: '' } }));
+    expect(removed).toMatchObject({ place: 2, of: 2 });
+    expect(removed.text).toContain('**Removed** **C1 (no-network)**: It never sends a note off the laptop.');
+    expect(removed.text).toContain('held-by: file:test/network.test.ts');
+    expect((await s.call(models, { accept: true })).ok).toBe(false);
+    expect(shownAs('chunk', await s.call(models))).toEqual(removed);
+    const restored = shownAs('chunk', await s.call(models, { answers: { [removed.id]: 'Restore C1.' } }));
+    expect(restored).toMatchObject({ place: 1, of: 1 });
+    expect(restored.text).toContain('**Added** **C1 (no-network)**');
+    const request = models.calls.draft.at(-1);
+    expect(request?.previous).toBe('# notes\n\n## Intent\n\nNotes for a novelist.\n');
+    expect(request?.corrections).toEqual([{ chunk: removed.text, text: 'Restore C1.', items: ['C1'] }]);
+    expect((await passAll(s, models, restored)).kind).toBe('accept');
+    const { path } = shownAs('accepted', await s.call(models, { accept: true }));
+    const plan = await readFile(path, 'utf8');
+    expect(plan).toContain(HELD.text);
+    expect(plan).not.toContain('**Added**');
+  });
+
+  test('a correction with no effect gets one notice, including on the next attempt', async () => {
+    const plan = draftOf(NO_NETWORK);
+    const models = fakeModels({ draft: [plan, plan, plan] });
+    const first = shownAs('chunk', await draftWith(s, models));
+    const accept = await passAll(s, models, first);
+    if (accept.kind !== 'accept') {
+      throw new Error('expected accept');
+    }
+    const notice = shownAs('chunk', await s.call(models, { answers: { [accept.id]: 'Include a decision about storage.' } }));
+    expect(notice).toMatchObject({ place: 1, of: 1 });
+    expect(notice.text).toContain('## No changes');
+    expect(shownAs('chunk', await s.call(models, { answers: { [notice.id]: 'Use SQLite.' } }))).toEqual(notice);
+    expect((await passAll(s, models, notice)).kind).toBe('accept');
+  });
+
+  test('a valid but different staged plan is refused without writing to the project', async () => {
+    const models = fakeModels({ draft: [draftOf(HELD)] });
+    const first = shownAs('chunk', await draftWith(s, models));
+    expect((await passAll(s, models, first)).kind).toBe('accept');
+    const file = join(s.dir(), '.storyboard', 'notes', 'draft', 'keyframes.md');
+    await writeFile(file, (await readFile(file, 'utf8')).replace('laptop', 'server'));
+    const refused = shownAs('refused', await s.call(models, { accept: true }));
+    expect(refused.problem).toContain('changed after review');
+    expect(await readdir(s.dir())).toEqual(['.storyboard']);
+    expect(shownAs('accept', await s.call(models)).kind).toBe('accept');
+  });
+});
+
 describe('a draft with constraints nothing holds', () => {
   const s = session();
 
@@ -400,9 +466,10 @@ describe('a draft with constraints nothing holds', () => {
     expect(passed).toBe(1);
     const replayed = await passing(models, shown);
     expect(replayed.map((text) => text.split('\n')[0])).toEqual(['## Constraints']);
-    const chunks = (await s.log()).flatMap((entry) => (entry.kind === 'drafted' ? [entry.chunks] : []));
-    expect(chunks).toHaveLength(2);
-    expect(chunks[1]?.filter((chunk) => chunk.startsWith(UNHELD))).toEqual(chunks[0]?.filter((chunk) => chunk.startsWith(UNHELD)));
+    const drafts = (await s.log()).filter((entry) => entry.kind === 'drafted');
+    expect(drafts).toHaveLength(2);
+    expect(drafts[1]?.asides).toEqual(drafts[0]?.asides);
+    expect(drafts[1]?.chunks).toEqual(replayed);
   });
 
   test('a redraft that leaves every constraint held drops the chunk', async () => {

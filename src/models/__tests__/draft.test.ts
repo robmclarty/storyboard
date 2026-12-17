@@ -62,6 +62,23 @@ const slot = (id: string, lands: string, value: readonly string[], status: 'clea
 });
 
 describe('draft', () => {
+  test('only selected project records are available as item origins', async () => {
+    const source = 'docs/decisions.md:5';
+    const confirmed = [{ source, text: 'Store notes in SQLite because there is one backup.' }];
+    const reply = { ...DRAFTED, items: [{ ...DRAFTED.items[0], origin: source }, { ...HELD[1], origin: null }] };
+    const selected = stubModels('draft', reply);
+    expect(valueOf(await selected.models.draft({ ...INPUT, confirmed }))).toEqual(reply);
+    expect(selected.seen[0]?.prompt).toContain(JSON.stringify(confirmed, null, 2));
+    expect(selected.seen[0]?.system).toContain("keep the person's corrections, including removals");
+    expect(selected.seen[0]?.system).toContain('Never invent a reason');
+    const wrong = stubModels('draft', reply);
+    expect(problemOf(await wrong.models.draft({ ...INPUT, confirmed: [{ source: 'another.md:2', text: 'Another rule.' }] }))).toContain('items.0.origin');
+    const plain = stubModels('draft', reply);
+    expect(valueOf(await plain.models.draft(INPUT)).items[0]).not.toHaveProperty('origin');
+    expect(plain.seen[0]?.prompt).not.toContain('Selected project records');
+    expect(plain.seen[0]?.system).not.toContain('selected project records');
+  });
+
   test('reaches the frontier model with its schema and room for a whole plan, and gives the items', async () => {
     const { models, seen } = stubModels('draft', DRAFTED);
     expect(valueOf(await models.draft(INPUT))).toEqual(DRAFTED);

@@ -67,3 +67,76 @@ export const cutPlayback = (text: string): readonly string[] => {
     return pack(body, Math.max(1, LINES - head.length - 3)).map((part, cut) => chunkOf(cut === 0 ? head : head.slice(-1), part));
   });
 };
+
+/** A plan as the emitter writes it. A section can have several headings in an older log. */
+export const sectionsOf = (text: string): ReadonlyMap<string, string> => {
+  const sections = new Map<string, string>();
+  for (const section of text.split(/^## /m).slice(1)) {
+    const [name = '', ...lines] = section.split('\n');
+    sections.set(name, [sections.get(name), lines.join('\n').trim()].filter(Boolean).join('\n\n'));
+  }
+  return sections;
+};
+
+/** Match the emitter's unique slugs within a section. A deletion can change every later ID. */
+const itemsOf = (body: string): ReadonlyMap<string, string> =>
+  new Map(
+    blocksOf(trimmed(body.split('\n'))).map((lines, index) => {
+      const item = trimmed(lines).join('\n');
+      const slug = /^- \*\*[A-Z]\d+ \(([^)]+)\)\*\*:/.exec(item)?.[1];
+      return slug === undefined ? [`block ${index}`, item] : [slug, item.slice(2)];
+    }),
+  );
+
+/** Keep the old wording visible beside the revision, including any pointers or reasons that vanished. */
+const changed = (before: string | undefined, after: string | undefined): readonly string[] => {
+  if (before === after) {
+    return [];
+  }
+  if (after === undefined) {
+    return [`- **Removed** ${before}`];
+  }
+  if (before === undefined) {
+    return [`- **Added** ${after}`];
+  }
+  const id = /^\*\*([A-Z]\d+) (?=\([^)]+\)\*\*:)/;
+  const now = id.exec(after)?.[1];
+  if (now !== undefined && before.replace(id, `**${now} `) === after) {
+    return [`- ${before.split('**:')[0]}** is now ${now}.`];
+  }
+  return [`- **Before** ${before}`, `- **Now** ${after}`];
+};
+
+/** Omit unchanged paragraphs around an edit, even when one was inserted or removed. */
+const intentChanges = (previous: string, plan: string): readonly string[] => {
+  const before = previous.split('\n\n');
+  const after = plan.split('\n\n');
+  while (before.length > 0 && before[0] === after[0]) {
+    before.shift();
+    after.shift();
+  }
+  while (before.length > 0 && before.at(-1) === after.at(-1)) {
+    before.pop();
+    after.pop();
+  }
+  return Array.from({ length: Math.max(before.length, after.length) }, (_, index) => changed(before[index], after[index])).flat();
+};
+
+/** Only complete item removals, additions or edits need review within one section. */
+const itemChanges = (previous: string, plan: string): readonly string[] => {
+  const before = itemsOf(previous);
+  const after = itemsOf(plan);
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap((key) => changed(before.get(key), after.get(key)));
+};
+
+/** Review the differences in both directions. Missing sections still have their old items to show. */
+export const cutChanges = (previous: string, plan: string): readonly string[] => {
+  const before = sectionsOf(previous);
+  const after = sectionsOf(plan);
+  return [...new Set([...before.keys(), ...after.keys()])].flatMap((name) => {
+    const oldText = before.get(name) ?? '';
+    const newText = after.get(name) ?? '';
+    const changes = name === 'Intent' ? intentChanges(oldText, newText) : itemChanges(oldText, newText);
+    return changes.length === 0 ? [] : cutPlayback([`## ${name}`, '', ...changes].join('\n'));
+  });
+};

@@ -177,6 +177,28 @@ describe('brief.md', () => {
   });
 });
 
+describe('session records', () => {
+  test('reads a missing record without a write, replaces snapshots and only appends feedback', async () => {
+    expect(valueOf(await store.read('pending.json'))).toBe('');
+    expect(await listing()).toEqual([]);
+    for (const name of ['behavior.json', 'sources.md', 'pending.json', 'spec.md', 'feedback.jsonl'] as const) {
+      valueOf(await store.save(name, '1\n'));
+      valueOf(await store.save(name, '2\n'));
+      expect(valueOf(await store.read(name))).toBe(name === 'feedback.jsonl' ? '1\n2\n' : '2\n');
+      expect(valueOf(await valueOf(openStore(project, 'other')).read(name))).toBe('');
+    }
+    expect(await listing()).toEqual([...SESSION_DIR, ...['behavior.json', 'feedback.jsonl', 'pending.json', 'sources.md', 'spec.md'].map((name) => `.storyboard/inkwell/${name}`)]);
+  });
+
+  test('publishes spec.md only when requested and refuses to overwrite it', async () => {
+    valueOf(await store.save('spec.md', 'Preview'));
+    expect(valueOf(await store.publishSpec('Reviewed'))).toBe(join(project, 'spec.md'));
+    expect(await store.publishSpec('New')).toMatchObject({ ok: false });
+    expect(await read('spec.md')).toBe('Reviewed');
+    expect(valueOf(await store.read('spec.md'))).toBe('Preview');
+  });
+});
+
 describe('the staged draft (D3 (staged-draft))', () => {
   test('is written to draft/keyframes.md, over the one before, and its folder is given', async () => {
     expect(store.staged).toBe(join(project, '.storyboard/inkwell/draft'));
@@ -190,6 +212,14 @@ describe('the staged draft (D3 (staged-draft))', () => {
 });
 
 describe('accepting (C4 (write-on-accept))', () => {
+  test('publishes only the reviewed bytes when the log includes the plan', async () => {
+    valueOf(await store.stage(DRAFT));
+    expect(await store.accept(DRAFT.trimEnd() + ' changed')).toMatchObject({ ok: false, problem: expect.stringContaining('changed after review') });
+    expect(await listing()).not.toContain('keyframes.md');
+    valueOf(await store.accept(DRAFT));
+    expect(await read('keyframes.md')).toBe(DRAFT);
+  });
+
   test("copies the staged draft to the project's keyframes.md, and leaves the staged one", async () => {
     valueOf(await store.stage(DRAFT));
     expect(valueOf(await store.accept())).toBe(join(project, 'keyframes.md'));
@@ -229,6 +259,8 @@ describe('what the store refuses before it writes', () => {
     expect(await lost.append(SESSION[0] as Entry)).toEqual(refused);
     expect(await lost.render(briefOf([]))).toEqual(refused);
     expect(await lost.stage(DRAFT)).toEqual(refused);
+    expect(await lost.save('spec.md', DRAFT)).toEqual(refused);
+    expect(await lost.publishSpec(DRAFT)).toEqual(refused);
     expect(valueOf(await lost.load())).toEqual([]);
     expect(await listing()).toEqual([]);
   });

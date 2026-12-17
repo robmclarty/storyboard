@@ -11,6 +11,10 @@ scored, and the query call dropped from the first build. Build step 1 landed the
 [Built](#built) says where it differs from what's written above it. It ran live on 2026-11-13
 ([the record](../research/first-research-interview.md)).
 
+Updated 2026-12-16. The [research checkpoint](#built) now lets the person correct the frame,
+search for alternatives, skip the search and keep talking, or draft immediately. Set
+`STORYBOARD_METHODS=1` to include studies of practical methods in the search.
+
 ## The idea
 
 After the frame lens has heard the problem, storyboard looks outward before it drafts. Two
@@ -27,7 +31,7 @@ tools already queue retries this way; is yours different in what it keeps?" is a
 high score, because the answer either sharpens the scope or ends the project early, and both are
 worth knowing before a line of keyframes is written.
 
-## What exists
+## Starting point in November
 
 - The frame lens already owns a `prior-art` slot, "What it starts from, replaces or learns from"
   (`lenses/frame/SKILL.md:27`), and asks about it from the person's memory alone
@@ -43,10 +47,10 @@ worth knowing before a line of keyframes is written.
   slots have to land in a section of `keyframes.md`.
 - The answers log has one entry kind per event of the core (`src/brief/log.ts:58-76`), and the
   brief replays from it, so a session survives a crash.
-- No call reaches the web today. Every model call goes through one fascicle engine in
+- Before the first build, no call reached the web. Every model call goes through one fascicle engine in
   `src/models/` (`src/models/open.ts:143-167`), and only `src/models/` may touch the network
   (`rules/model-calls-only-in-models.yml`).
-- On `claude_cli`, the default frontier provider, calls run with no tools at all
+- On `claude_cli`, the default frontier provider, calls started with no tools at all
   (`NO_TOOLS`, `src/models/call.ts:29-33`, which passes `--tools ''`), so a model cannot read the
   project (D21 (frontier-provider), in the 2026-10-28 build's `intent.md`).
 - The pinned fascicle, 0.17.2, already takes `allowed_tools` on `claude_cli`, which it passes as
@@ -69,13 +73,11 @@ the web, never the project, so C10 (draft-blind) stands as written.
    intent lens today, so it needs no trigger of its own. `turn`'s `decide` gives a new next step,
    `research`, when the scheduler moves past the lenses before the one research fills and the log
    has no `researched` entry yet, the way it gives `classify` when the brief has no size. A person
-   who has said done gets the draft, and no research. A tiny project leaves through the `no-planner`
-   exit before it gets here (`src/turn.ts:162-164`), and does no research.
-2. **The lenses.** The flow carries out `research` as one call per lens, in parallel, each with
-   web tools and a cap of six searches and ten fetches. Each call reads the frame's slots
-   straight from the brief: there's no separate query call in the first build. Each returns
-   findings in one shape: an id, what was found, the source URL, and which research slot it bears
-   on. A finding with no source is dropped.
+   who has said done gets the draft immediately. Quick interviews and tiny projects skip research.
+2. **The lenses.** The flow runs one call per enabled lens in parallel. Each call reads the
+   occupied slots from the brief. The prompt asks the model to stay within six searches and
+   ten fetches. Each lens returns up to five findings. Each needs a source URL, a slot and
+   an assessment of what could change. A missing source invalidates the reply.
 3. **The record.** The flow appends one `researched` entry to the log with every finding, before
    anything is asked. A session that resumes replays the findings from the log; it never searches
    again. A lens that fails, or finds nothing, is recorded too, with the reason, so the run can
@@ -90,11 +92,10 @@ the web, never the project, so C10 (draft-blind) stands as written.
 
    A research slot joins the board only once the `researched` entry holds a finding for it. A slot
    with no findings is never on the board, so it's never asked and never drafted as unreached.
-5. **Back to the interview.** The bank in `questions.md` holds the shape of the questions: "Here's
-   what this source does; how is yours different?", and "Does this change your approach?". The
-   `phrase` call gets the slot, its bank questions, and the findings not yet raised. It words one
-   question about the strongest finding, with a recommended answer, and the question names the
-   finding it raises. The flow puts the source after the question's text, `(source: <url>)`, so
+5. **Back to the interview.** The flow gives `phrase` the strongest remaining finding for
+   each selected slot and the questions in [the bank](../../lenses/research/questions.md).
+   A question about a study explains the trade-off and asks whether the method is worth
+   trying. Each research question raises one finding. The flow adds `(source: <url>)` so
    it's in the log with the question and the person sees it. A finding a question has raised is never handed
    to `phrase` again, whatever the answer, so a finding the person waves away isn't asked twice.
    The scheduler asks about the slot again while it's Partial, the lens is under its cap, and a
@@ -108,7 +109,7 @@ the web, never the project, so C10 (draft-blind) stands as written.
 
 ## Provider and tools
 
-Two paths, so nobody is held to one vendor's terms:
+The Claude CLI supports research. Native transport support is planned for build step 3.
 
 - **Native transports** (`anthropic`, `openrouter`, or Ollama for the whole run): the lens calls
   get fascicle's `web_tools()`, from 0.18.0 on. Search needs a backend, named the way the provider
@@ -119,15 +120,16 @@ Two paths, so nobody is held to one vendor's terms:
   `allowed_tools`, so they can't be refused for permission. Nothing that reads a file is offered.
   It's the cheapest path to a first run, and it rests on the change to D21 settled below.
 
-A turn that runs research takes minutes, not seconds. So the call that reaches it stops and shows
-`research`, with a message saying so, and the next call, with no answers, runs it. The skill
-relays the message, so the wait doesn't look like a hang. Until build step 3, a research call on
-another provider refuses before it calls a model, and the `researched` entry notes why.
+A turn that runs research can take minutes. The call that reaches the checkpoint shows
+`research` with a short summary of the frame. The person can correct the summary first.
+On providers without web tools the research step records why it couldn't run and the
+interview continues.
 
 ## Outputs
 
 - **Questions** in the interview, as above.
-- **A record**, `research.md`, written beside the drafts when the person accepts them. Its first
+- **Session files** keep all findings and outcomes in `answers.jsonl` and `brief.md`.
+- **Planned for step 4**, `research.md`, written beside the drafts when the person accepts them. Its first
   line is a stamp, `Researched 2026-11-11 · 2 lenses · 14 sources`, and under it each lens's
   findings, each with its source and what the person said about it. A plan that absorbs
   storyboard's drafts links this record rather than repeating the work, and plumbbob's own
@@ -155,7 +157,7 @@ another provider refuses before it calls a model, and the `researched` entry not
    the redrafts were. The loop held: one finding of four was raised, and what the person said
    about it reached the Intent, a Taste item, a Decision and an Idea. The record lists what the
    run missed, and what was fixed after it.
-2. The academic lens and the `methods` slot.
+2. *Built, 2026-12-16.* The academic lens and the `methods` slot, enabled on request.
 3. The native path: fascicle 0.18.0, `web_tools()` and a search backend.
 4. `research.md` and its stamp.
 5. A separate query call, which turns the frame into a research brief: the problem in a sentence,
@@ -166,13 +168,17 @@ another provider refuses before it calls a model, and the `researched` entry not
 
 No test reaches the network (C1 (offline-gate)). The lens calls run against a scripted engine,
 and later against `web_tools()` with a search function that returns fixtures, as the other model
-calls' tests do. Three tests matter most:
+calls' tests do. Tests cover these cases.
 
 - A session resumed after a `researched` entry replays its findings and runs no lens call.
 - An interview through a finding the person waves away never hands that finding to `phrase`
   again.
 - A research slot with no findings is never asked, and never drafted as "what the interview
   didn't reach".
+- The closest useful fit within each impact group stays first. Only the highest ranked
+  remaining finding for each selected slot reaches the next question.
+- When one search fails, the other lens's findings and the failure both survive replay.
+- Skipping the search runs neither lens and continues to intent.
 
 ## Settled
 
@@ -200,17 +206,23 @@ calls' tests do. Three tests matter most:
   differs from Momentum, which the Intent and T4 already say". A difference is what the work
   isn't, so the slot feeds the Intent's "what it isn't" now: the thing is named once, with no
   source, since the log and `brief.md` keep it and `research.md` will (build step 4). What the
-  person would borrow, or left open, is still an Idea or a Question with its source. `methods`
-  stays as planned until the academic lens is built.
+  person would borrow, or left open, is still an Idea or a Question with its source.
 - **No query call in the first build** (Rob, 2026-11-11). The lens calls read the frame's slots
   directly; the query call comes back only if the searches miss (build step 5).
 
 ## Built
 
-Build step 1, as it landed on 2026-11-11, where it differs from the plan above or adds to it:
+The current behavior includes both build steps.
 
-- **One slot so far.** The research lens has `rivals` alone; `methods` comes with the academic
-  lens, in build step 2.
+- **One search by default.** The competitive search fills `rivals`. On a turn that runs
+  research, `STORYBOARD_METHODS=1` adds a parallel academic search for the `methods` slot.
+  It looks for an original study with a result that bears on the person's constraints.
+  A method the person wants to try lands in Ideas, with the study's source. A method the
+  person dismisses stays out of the plan.
+- **Rank by consequence.** The model labels each finding by what could change. Findings
+  that could change scope come first, followed by a change of approach, then a detail.
+  The model ranks ties by fit to the person's needs. The log keeps that order using stable
+  IDs such as `competitive-1` and `academic-1`. A resumed session needs no fresh ranking.
 - **The lens says research fills it.** A lens's frontmatter can say `source: research`, and its
   slots join the board only once a finding bears on them. Research runs after the first lens, so
   the loader refuses such a lens first.
@@ -218,20 +230,20 @@ Build step 1, as it landed on 2026-11-11, where it differs from the plan above o
   about only while a finding about it is still to be raised. A question raises one finding, and
   the replay refuses a question that raises a finding research never found, one raised before, or
   one about a slot it doesn't ask about.
-- **`brief.md` shows what research found,** each finding with whether it's been asked about and
-  its source, under its own heading.
-- **`--done` at the research stop** drafts without running research.
+- **`brief.md` shows what happened.** It lists each finding, whether the interview raised it
+  and its source. A skipped search, failed search and completed search with no useful
+  findings have distinct notes.
+- **At the checkpoint**, Enter starts research, `skip` continues to the intent lens and
+  `/draft` drafts immediately. For a scripted turn the corresponding inputs are an empty
+  answer object, `--skip-research` and `--done`. A correction under the `frame` key
+  returns an updated checkpoint.
 
 ## Open questions
 
-1. **Should research run on an existing project too?** Existing projects are not yet in scope
-   for storyboard at all. Lean: the same step, once they are, with the person's own repository
-   excluded from the competitive lens's results.
+1. **How should research treat an existing project?** The current flow offers the same
+   checkpoint. Whether and how to exclude the person's own repository remains open.
 2. **Is six searches a lens enough?** Lean: start there, record the count in the stamp, and move
    it once real interviews show whether findings run out or the cap does.
-3. **Should research run before existing projects (the sketch's build step 3)?** Lean: yes. It's
-   small, it only touches the new-project path that exists today, and a live interview can judge
-   it.
 
 ## Sources
 

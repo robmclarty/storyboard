@@ -101,7 +101,7 @@ describe('a menu', () => {
   test.each(['…', '?', '...'])('own words with no letter or digit, %j, are asked again with a note, and Enter still takes the recommended option', async (typed) => {
     const { reply, prompts, printed } = await asking(round('frame', SIGN), [typed, '']);
     expect(prompts).toHaveLength(2);
-    expect(printed.endsWith('That says nothing, and an answer needs words.\n')).toBe(true);
+    expect(printed.endsWith('Please include a word or number.\n')).toBe(true);
     expect(answersOf(reply)).toEqual({ 'done-4': 'It makes you smile' });
   });
 
@@ -139,9 +139,9 @@ describe('an open question', () => {
     expect(printed).toBe(
       [
         '\nIntent, question 1 of 1 (principles-5):\nWhen two good things pull apart, which wins?\n',
-        'That says nothing, and an answer needs words.\n',
+        'Please include a word or number.\n',
         'Recommended: Simple over complete.\n',
-        'That says nothing, and an answer needs words.\n',
+        'Please include a word or number.\n',
       ].join(''),
     );
     expect(answersOf(reply)).toEqual({ 'principles-5': 'Simple over complete.' });
@@ -176,7 +176,7 @@ describe("intake's questions", () => {
   test('an answer with no letter or digit is asked again with its own note, and a digit alone is an answer', async () => {
     const { reply, prompts, printed } = await asking(round('frame', question('intake-1', 'What is it?'), question('intake-2', 'How many weeks?')), ['…', 'A notes app.', '...', '3']);
     expect(prompts).toHaveLength(4);
-    expect(printed.match(/That says nothing, and an answer needs words\./g)).toHaveLength(2);
+    expect(printed.match(/Please include a word or number\./g)).toHaveLength(2);
     expect(printed).not.toContain('Nothing is recommended here');
     expect(answersOf(reply)).toEqual({ 'intake-1': 'A notes app.', 'intake-2': '3' });
   });
@@ -238,19 +238,17 @@ describe('research', () => {
   test('Enter runs it: a turn with no answers', async () => {
     const { reply, prompts, printed } = await asking(DUE, ['']);
     expect(printed).toBe('\nstoryboard is about to look on the web.\n');
-    expect(prompts).toEqual(['Enter runs it now, or skip to draft without it: ']);
+    expect(prompts).toEqual(['Enter searches, skip continues without a search, /draft drafts now, or type a correction: ']);
     expect(reply).toEqual({ kind: 'answers', answers: {} });
   });
 
-  test.each(['skip', ' Skip '])('%j drafts without it', async (typed) => {
+  test.each(['skip', ' Skip '])('%j skips web research only', async (typed) => {
     expect((await asking(DUE, [typed])).reply).toEqual({ kind: 'skip' });
   });
 
-  test('anything else is asked again', async () => {
-    const { reply, prompts, printed } = await asking(DUE, ['what is this?', '']);
-    expect(prompts).toHaveLength(2);
-    expect(printed).toContain('It takes Enter, or the word skip.');
-    expect(reply).toEqual({ kind: 'answers', answers: {} });
+  test('a correction is taken before any search', async () => {
+    expect((await asking(DUE, ['For a team.'])).reply).toEqual({ kind: 'answers', answers: { frame: 'For a team.' } });
+    expect((await asking(DUE, ['/draft'])).reply).toEqual({ kind: 'draft', answers: {} });
   });
 });
 

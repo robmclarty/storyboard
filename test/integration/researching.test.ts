@@ -30,6 +30,8 @@ const FOUND: readonly Found[] = [
   { slot: 'rivals', text: 'Notational Velocity searches as you type, and has no folders.', source: 'https://notational.net/' },
 ];
 
+const METHOD: Found = { slot: 'methods', text: 'A study tested a local index for search.', source: 'https://example.org/study' };
+
 /** The value a read gave, failing the test on a refusal. */
 const valueOf = <T>(read: Read<T>): T => {
   if (!read.ok) {
@@ -58,6 +60,7 @@ describe('research, once the frame is through', () => {
     runTurn({ models, now: () => AT }, { project, slug: 'notes', answers: {}, done: false, accept: false, ...request });
 
   const log = async (): Promise<readonly Entry[]> => valueOf(readLog(await readFile(join(project, '.storyboard', 'notes', 'answers.jsonl'), 'utf8')));
+  const brief = () => readFile(join(project, '.storyboard', 'notes', 'brief.md'), 'utf8');
 
   /** Runs intake and the frame's follow-up round, to the call that says research is coming. */
   const toResearch = async (models: FakeModels): Promise<Extract<Shown, { kind: 'research' }>> => {
@@ -76,7 +79,7 @@ describe('research, once the frame is through', () => {
 
   test('stops to say research is coming, and runs none until the next call', async () => {
     const models = fakeModels({ research: [FOUND] });
-    expect(await toResearch(models)).toEqual({ kind: 'research', message: RESEARCHING });
+    expect((await toResearch(models)).message).toContain(RESEARCHING);
     expect(models.calls.research).toHaveLength(0);
     expect((await log()).some((entry) => entry.kind === 'researched')).toBe(false);
   });
@@ -102,7 +105,42 @@ describe('research, once the frame is through', () => {
     expect(round.questions[0]?.slots).toEqual(['rivals']);
     expect(round.questions[0]?.findings).toEqual(['competitive-1']);
     expect(round.questions[0]?.text).toMatch(/\(source: https:\/\/obsidian\.md\/\)$/);
-    expect(models.calls.phrase.at(-1)?.findings.map((finding) => finding.id)).toEqual(['competitive-1', 'competitive-2']);
+    expect(models.calls.phrase.at(-1)?.findings.map((finding) => finding.id)).toEqual(['competitive-1']);
+  });
+
+  test('with methods enabled asks one question per lens, then drafts only from the two raised sources', async () => {
+    const models = fakeModels({ research: [FOUND, [METHOD]] });
+    await toResearch(models);
+    const round = shownAs('questions', await call(models, { methods: true }));
+    expect(models.calls.research.map(({ focus, targets }) => [focus, targets.map(({ id }) => id)])).toEqual([
+      ['competitive', ['rivals']],
+      ['academic', ['methods']],
+    ]);
+    expect(round.questions.map(({ findings }) => findings)).toEqual([['competitive-1'], ['academic-1']]);
+    expect(round.questions[1]?.text).toContain(METHOD.source);
+    shownAs('chunk', await call(models, { answers: answersTo(round, 'Try the index'), done: true }));
+    expect(models.calls.draft[0]?.sources).toEqual([FOUND[0], METHOD]);
+    expect(models.calls.draft[0]?.slots.find((slot) => slot.id === 'methods')).toMatchObject({ lands: 'ideas' });
+    expect(models.calls.research).toHaveLength(2);
+  });
+
+  test('keeps a successful study and a failed search distinct in the brief', async () => {
+    const models = fakeModels({ research: [{ fail: 'unavailable' }, [METHOD]] });
+    await toResearch(models);
+    const round = shownAs('questions', await call(models, { methods: true }));
+    expect(round.questions.map(({ slots }) => slots)).toEqual([['methods']]);
+    const rendered = await brief();
+    expect(rendered).toContain("The competitive lens couldn't run: unavailable.");
+    expect(rendered).toContain(METHOD.source);
+  });
+
+  test('skipping web research also skips methods and continues with intent', async () => {
+    const models = fakeModels({ research: [FOUND, [METHOD]] });
+    await toResearch(models);
+    expect(shownAs('questions', await call(models, { methods: true, skipResearch: true })).lens).toBe('intent');
+    expect(await brief()).toContain('Skipped web research.');
+    expect(shownAs('questions', await call(models, { methods: true })).lens).toBe('intent');
+    expect(models.calls.research).toHaveLength(0);
   });
 
   test('a session that resumes after research reads the findings back, and never searches again', async () => {
@@ -187,6 +225,8 @@ describe('research, once the frame is through', () => {
       findings: [],
       notes: ["The competitive lens couldn't run: research, on the anthropic provider: web research runs only on the claude CLI so far."],
     });
+    expect(await brief()).toContain("The competitive lens couldn't run");
+    expect(await brief()).not.toContain('Nothing worth asking about.');
   });
 
   test('"done" at the research stop drafts without running research', async () => {

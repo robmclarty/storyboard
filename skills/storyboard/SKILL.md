@@ -22,8 +22,15 @@ them; don't guess.
 Run every turn in the project's folder, with `--json`, and read the one JSON object it prints:
 
 ```bash
-storyboard turn --json
+storyboard turn --json --no-input
 ```
+
+Use `--quick` on the first call when the person wants a short interview. It drafts after
+the three opening answers without research. Use `--existing` when they want an interview
+based on a repository. Tell them the opening questions can include a source excerpt and
+component names shared with the configured models. Include `--from` only for specific records
+they chose. To pause, stop sending turns. Tell them how to resume. Do not add a survey.
+Feedback belongs in the local `storyboard rate` command, never in an interview reply.
 
 That first call starts a session named for the folder, or shows what an existing one is waiting
 for, so it's also how you pick a session back up. Send answers on stdin as a JSON object keyed by
@@ -51,7 +58,7 @@ Every turn prints one object, and its `kind` says what to do:
 | kind | fields | what you do |
 | --- | --- | --- |
 | `questions` | `lens`, `questions`: each with `id`, `slots`, `text`, `options`, `recommended` | Ask them, then send the answers |
-| `research` | `message` | Relay the message, then run the next turn with no answers |
+| `research` | `message` | Show the working brief and ask whether to search, skip, correct or draft |
 | `chunk` | `id`, `place`, `of`, `text` | Show the chunk, and ask what's wrong or missing |
 | `accept` | `id` | Ask whether to accept the draft |
 | `accepted` | `path`, `snippet` | Tell them where the plan is, show the snippet and where it goes, and stop |
@@ -71,13 +78,12 @@ Every later round is up to four questions, each recommending an answer:
 - A question with two or more `options` is a menu. Ask all of a round's menus in one
   `AskUserQuestion` call, a question each. Its `question` is the `text` word for word, its
   `header` is the first of its `slots` cut to 12 characters, and its options are the `options`
-  word for word, the recommended one first with " (Recommended)" after it. Don't add an option
+  word for word, in their original order, marking the recommendation without moving it. Don't add an option
   for something else: the person can always answer in their own words. Send back the option they
   picked as the `options` entry reads, without " (Recommended)", or their own words when they
   wrote some.
-- A question with no `options` is open. Ask it in plain chat, word for word, and give its
-  recommended answer beneath it as the one to take or change. Send back whatever they say,
-  word for word, even when it's only "yes".
+- A question with no `options` is open. Ask it in plain chat, word for word. Show the
+  recommendation only if requested. Let the person answer in their own words.
 
 Then run one turn with every answer from the round.
 
@@ -86,11 +92,11 @@ word like any other, source and all, so the person can look before they answer.
 
 ### `research`
 
-Once the frame is through, storyboard looks on the web for what already does what the person
-described, and asks how theirs differs. That takes a few minutes, so the turn stops first and says
-so. Relay its `message` word for word, then run the next turn with no answers, which runs the
-research and shows the next round. If the person would rather skip it, run that turn with
-`--done` instead, which drafts without it.
+Show the working brief and the search message. Let the person correct it or choose
+how to proceed. Send a correction as `{"frame":"their exact words"}` and show the updated
+brief. When they choose research, run `storyboard turn --json` with no answers.
+Use `--skip-research` to keep interviewing without a search. Use `--done` to draft now.
+Use `--no-input` when resuming to see the checkpoint without starting a search.
 
 ### `chunk`
 
@@ -107,8 +113,8 @@ way. A draft with findings can't be accepted, and their corrections are how it g
 constraints nothing holds are listed by id, such as `C1 (no-network)`: they can name the test
 that would hold one and the file it would live in, say a person checks it in review, or pass.
 What the interview didn't reach is where they can add what it never asked, or pass. After the
-last chunk, a draft they corrected comes back redrafted, and only the chunks that changed play
-again.
+last chunk, a draft they corrected comes back redrafted, and the changes play back, including removals. Show the source table and any unmapped
+records as well.
 
 ### `accept`
 

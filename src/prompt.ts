@@ -17,6 +17,9 @@ export type Ask = (prompt: string) => Promise<string | null>;
 export type Terminal = {
   readonly ask: Ask;
   readonly print: (text: string) => void;
+  /** A checkpoint belongs only to the waiting question IDs. */
+  readonly saved?: Readonly<Record<string, string>>;
+  readonly remember?: (answers: Readonly<Record<string, string>>) => Promise<void>;
 };
 
 /** What a turn shows that waits on the person. An accepted plan and a session with no planner wait on nothing. */
@@ -28,7 +31,8 @@ export type Reply =
   | { readonly kind: 'answers'; readonly answers: Readonly<Record<string, string>> }
   /** They accepted the draft. */
   | { readonly kind: 'accept' }
-  /** They skipped the research: draft now, as `--done` does. */
+  | { readonly kind: 'draft'; readonly answers: Readonly<Record<string, string>> }
+  /** Continue with intent, without going online. */
   | { readonly kind: 'skip' }
   /** They stopped: the end of input, or an empty line where nothing is taken by default. */
   | { readonly kind: 'stop' };
@@ -57,7 +61,7 @@ const line = async (ask: Ask, prompt: string): Promise<string | null> => {
 };
 
 /** The note for a typed answer that says nothing, which is asked again rather than sent and refused. */
-const WORDLESS = 'That says nothing, and an answer needs words.';
+const WORDLESS = 'Please include a word or number.';
 
 /** A line typed at a question: empty, or an answer that says something. One with no letter or digit is asked again, with a note. */
 const typed = async ({ ask, print }: Terminal, prompt: string): Promise<string | null> => {
@@ -135,14 +139,27 @@ const menu = async ({ ask, print }: Terminal, options: readonly string[], recomm
 const round = async (terminal: Terminal, { lens, questions }: Extract<Shown, { kind: 'questions' }>): Promise<Reply> => {
   const answers: (readonly [string, string])[] = [];
   for (const [index, question] of questions.entries()) {
+    const saved = terminal.saved?.[question.id];
+    if (saved !== undefined) {
+      answers.push([question.id, saved]);
+      continue;
+    }
     const place = `question ${index + 1} of ${questions.length} (${question.id}):`;
     const heading = lens === '' ? `Q${place.slice(1)}` : `${lens.charAt(0).toUpperCase()}${lens.slice(1)}, ${place}`;
     terminal.print(`\n${heading}\n${question.text}\n`);
     const said = question.options.length === 0 ? await open(terminal, question.recommended) : await menu(terminal, question.options, question.recommended);
-    if (said === null) {
+    if (said === null || said === '/pause') {
       return STOP;
     }
+    if (said === '/draft') {
+      if (answers.length === 0 && question.recommended === null) {
+        terminal.print('Give the first answer before drafting.\n');
+        return round(terminal, { kind: 'questions', lens, questions });
+      }
+      return { kind: 'draft', answers: Object.fromEntries(answers) };
+    }
     answers.push([question.id, said]);
+    await terminal.remember?.(Object.fromEntries(answers));
   }
   return { kind: 'answers', answers: Object.fromEntries(answers) };
 };
@@ -153,15 +170,15 @@ const chunk = async ({ ask, print }: Terminal, { id, place, of, text }: Extract<
   const body = lines.slice(0, -1).join('\n').trim();
   print(`\nChunk ${place} of ${of} of the draft:\n${body === '' ? '' : `\n${body}\n\n`}`);
   const said = await line(ask, `${lines.at(-1) ?? ''} Enter passes it: `);
-  return said === null ? STOP : { kind: 'answers', answers: { [id]: said } };
+  return said === null || said === '/pause' ? STOP : { kind: 'answers', answers: { [id]: said } };
 };
 
-/** Research is due: Enter runs it, and `skip` drafts without it. */
+/** Review the frame at the existing research stop. A correction returns to this prompt. */
 const research = async ({ ask, print }: Terminal, message: string): Promise<Reply> => {
   print(`\n${message}\n`);
   for (;;) {
-    const said = await line(ask, 'Enter runs it now, or skip to draft without it: ');
-    if (said === null) {
+    const said = await line(ask, 'Enter searches, skip continues without a search, /draft drafts now, or type a correction: ');
+    if (said === null || said === '/pause') {
       return STOP;
     }
     if (said === '') {
@@ -170,7 +187,13 @@ const research = async ({ ask, print }: Terminal, message: string): Promise<Repl
     if (said.toLowerCase() === 'skip') {
       return { kind: 'skip' };
     }
-    print('It takes Enter, or the word skip.\n');
+    if (said === '/draft') {
+      return { kind: 'draft', answers: {} };
+    }
+    if (!saysNothing(said)) {
+      return { kind: 'answers', answers: { frame: said } };
+    }
+    print(`${WORDLESS}\n`);
   }
 };
 
@@ -178,7 +201,7 @@ const research = async ({ ask, print }: Terminal, message: string): Promise<Repl
 const accept = async ({ ask, print }: Terminal, id: string): Promise<Reply> => {
   print('\nThe playback is over with nothing corrected.\n');
   const said = await line(ask, 'Accept it and write keyframes.md? y, or say what to change: ');
-  if (said === null || ['', 'n', 'no'].includes(said.toLowerCase())) {
+  if (said === null || ['', 'n', 'no', '/pause'].includes(said.toLowerCase())) {
     return STOP;
   }
   return ['y', 'yes'].includes(said.toLowerCase()) ? { kind: 'accept' } : { kind: 'answers', answers: { [id]: said } };
@@ -191,7 +214,7 @@ const refusal = async ({ ask, print }: Terminal, problem: string, id: string | u
     return STOP;
   }
   const said = await line(ask, 'What would you change? Enter stops: ');
-  return said === null || said === '' ? STOP : { kind: 'answers', answers: { [id]: said } };
+  return said === null || said === '' || said === '/pause' ? STOP : { kind: 'answers', answers: { [id]: said } };
 };
 
 /**

@@ -1,5 +1,5 @@
 import type { Brief, Read } from './brief/index.js';
-import { cutPlayback, emitKeyframes, unheldConstraints, type Draft } from './emit/index.js';
+import { cutChanges, cutPlayback, emitKeyframes, sourceRows, unheldConstraints, type Draft } from './emit/index.js';
 import { check, type Verdict } from './keyframes.js';
 import type { Lens } from './lens.js';
 import type { Drafted, Drafting, Models } from './models/index.js';
@@ -27,6 +27,7 @@ type Due = Extract<Next, { kind: 'draft' }>;
 export type Drafter = {
   readonly models: Models;
   readonly store: Store;
+  readonly confirmed?: Drafting['confirmed'];
   /** The plan's name, its title in `keyframes.md`. */
   readonly name: string;
   readonly lenses: readonly Lens[];
@@ -41,13 +42,15 @@ const UNHELD = '## Constraints nothing holds';
 /** The heading of the chunk that names the open slots no question asked about. */
 const UNREACHED = "## What the interview didn't reach";
 
+const SOURCES = '## Sources in this draft';
+
 /** The question every playback chunk ends with, as the cutter writes it. */
 const ENDING = /\n*What's wrong or missing\?\s*$/;
 
 /** The headings of the chunks that aren't the draft's own text. */
-const ASIDES = [FOUND, UNHELD, UNREACHED];
+const ASIDES = [FOUND, UNHELD, UNREACHED, SOURCES];
 
-/** The draft a playback came from, as text: its chunks without their question, without what the check found, the constraints nothing holds and what the interview didn't reach. */
+/** Reconstruct the previous plan for logs from before the full text was stored. */
 const textOf = (chunks: readonly string[]): string =>
   chunks
     .filter((chunk) => !ASIDES.some((heading) => chunk.startsWith(heading)))
@@ -55,9 +58,11 @@ const textOf = (chunks: readonly string[]): string =>
     .join('\n\n');
 
 /** What the model is given: the brief with what makes each slot Clear, the open slots asked about with their questions, the rubrics, and the draft before. */
-const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
+const draftingOf = ({ lenses, confirmed }: Drafter, brief: Brief, due: Due): Drafting => {
   const clear = new Map(lenses.flatMap((lens) => [...lens.clear]));
   return {
+    ...(due.quick ? { quick: true } : {}),
+    ...(confirmed?.length ? { confirmed } : {}),
     work: brief.work,
     size: brief.size,
     slots: brief.slots.map(({ slot, status, value }) => ({ id: slot.id, holds: slot.holds, clear: clear.get(slot.id) ?? '', status, value, lands: slot.lands })),
@@ -65,7 +70,7 @@ const draftingOf = ({ lenses }: Drafter, brief: Brief, due: Due): Drafting => {
       .filter((open) => open.asked.length > 0)
       .map(({ slot, asked }) => ({ slot: slot.id, asked: asked.map(({ id, text, recommended }) => ({ id, text, recommended })) })),
     rubric: lenses.map((lens) => lens.rubric).join('\n\n'),
-    previous: due.previous === null ? null : textOf(due.previous),
+    previous: due.plan ?? (due.previous === null ? null : textOf(due.previous)),
     corrections: due.corrections.map(({ chunk, text, items }) => ({ chunk: due.previous?.[chunk] ?? '', text, items })),
     findings: [],
     sources: brief.findings.filter((finding) => finding.raised).map(({ slot, text, source }) => ({ slot, text, source })),
@@ -90,11 +95,13 @@ const draftOf = (name: string, drafted: Drafted, drafting: Drafting): Draft => (
   open: drafted.open.map(({ slot, slug, text, from }) => ({ slug, text, lean: leanOf(drafting, slot, from) })),
 });
 
+type Rows = ReturnType<typeof sourceRows>;
+
 /** One draft: drafted, emitted, staged and checked, with the Constraints in it that nothing holds. */
 const once = async (
   drafter: Drafter,
   drafting: Drafting,
-): Promise<Read<{ readonly text: string; readonly verdict: Verdict; readonly unheld: readonly string[] }>> => {
+): Promise<Read<{ readonly text: string; readonly verdict: Verdict; readonly unheld: readonly string[]; readonly rows: Rows }>> => {
   const drafted = await drafter.models.draft(drafting);
   if (!drafted.ok) {
     return drafted;
@@ -105,7 +112,29 @@ const once = async (
     return { ok: false, problem: `the draft didn't emit: ${text.problem}` };
   }
   const dir = await drafter.store.stage(text.value);
-  return dir.ok ? { ok: true, value: { text: text.value, verdict: await check(dir.value), unheld: unheldConstraints(draft) } } : dir;
+  if (!dir.ok) return dir;
+  const rows = sourceRows(draft, drafting.confirmed?.map(({ source }) => source) ?? []);
+  return { ok: true, value: { text: text.value, verdict: await check(dir.value), unheld: unheldConstraints(draft), rows } };
+};
+
+/** Preserve the local survey. Only the table from the latest draft goes at the end. */
+const recordSources = async (store: Store, rows: Rows): Promise<Read<readonly string[]>> => {
+  if (rows.length === 0) return { ok: true, value: [] };
+  const prior = await store.read('sources.md');
+  if (!prior.ok) return prior;
+  const survey = prior.value.split(`\n${SOURCES}\n`)[0]?.trimEnd() ?? '';
+  const entries = rows.map(({ source, ids }) => ({
+    source: source.replaceAll('|', '\\|').replaceAll('<', '&lt;'),
+    plan: ids.length === 0 ? 'Unmapped' : ids.join(', '),
+  }));
+  const table = [
+    survey, '', SOURCES, '', '| Selected source | Plan items |', '| --- | --- |',
+    ...entries.map(({ source, plan }) => `| ${source} | ${plan} |`), '',
+  ].join('\n');
+  const saved = await store.save('sources.md', table);
+  if (!saved.ok) return saved;
+  const lines = entries.map(({ source, plan }) => `- ${plan} · ${source}`);
+  return { ok: true, value: cutPlayback([SOURCES, '', ...lines].join('\n')) };
 };
 
 /** Whether a verdict lets the draft be accepted: checked, with no error and, under `--strict`, no warning. */
@@ -143,37 +172,45 @@ const foundChunks = (verdict: Verdict): readonly string[] =>
  * back only when the list changes. The ask comes before the list, so a list cut over several
  * chunks still opens with it.
  */
-const unheldChunks = (unheld: readonly string[]): readonly string[] =>
+const unheldChunks = (unheld: readonly string[], quick = false): readonly string[] =>
   unheld.length === 0
     ? []
     : cutPlayback(
         [
           UNHELD,
           '',
-          'No test holds these, and nobody has said a person checks them in review. For each, say which',
-          'test could hold it, what the test would be called and where it would live, or that a person',
-          'checks it. A blank reply leaves them as they are.',
+          ...(quick
+            ? ['Name a test and its file, say who checks these in review, or pass.']
+            : [
+                'No test holds these, and nobody has said a person checks them in review. For each, say which',
+                'test could hold it, what the test would be called and where it would live, or that a person',
+                'checks it. A blank reply leaves them as they are.',
+              ]),
           '',
           ...unheld.map((constraint) => `- ${constraint}`),
         ].join('\n'),
       );
 
 /** The chunk that names each open slot no question asked about and what it holds, or none when every open slot was asked about. */
-const unreachedChunks = ({ open }: Due): readonly string[] => {
+const unreachedChunks = ({ open, quick }: Due): readonly string[] => {
   const unreached = open.filter((each) => each.asked.length === 0);
-  return unreached.length === 0
-    ? []
-    : cutPlayback(
-        [UNREACHED, '', 'The interview never asked about these, so the plan may be missing what they hold:', '', ...unreached.map(({ slot }) => `- ${slot.id}: ${slot.holds}`)].join('\n'),
-      );
+  if (unreached.length === 0) {
+    return [];
+  }
+  if (quick) {
+    const names = new Map([['makes', 'the output'], ['prior-art', 'prior work'], ['taste', 'style'], ['questions', 'open questions']]);
+    const topics = unreached.map(({ slot }) => names.get(slot.id) ?? slot.id.replaceAll('-', ' ')).join(', ');
+    return cutPlayback(`${UNREACHED}\n\nWe skipped ${topics}.\nAdd anything essential now, or pass.`);
+  }
+  return cutPlayback(
+    [UNREACHED, '', 'The interview never asked about these, so the plan may be missing what they hold:', '', ...unreached.map(({ slot }) => `- ${slot.id}: ${slot.holds}`)].join('\n'),
+  );
 };
 
 /**
- * Drafts the plan for the session as it stands, and gives the event the core takes: the draft cut
- * into playback chunks, with what the check found after them when it isn't clean, then the
- * Constraints nothing holds, when there are any, and last the open slots the interview didn't
- * reach, when there are any. A draft that fails its check goes back to
- * the model once, given the failing draft and the findings.
+ * Keep the final plan separately from what the person reviews. On a redraft they see only
+ * changes to the plan and fresh prompts. Compare with the last reviewed plan even when this
+ * draft failed its first check and went back to the model to fix the findings.
  */
 export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promise<Read<Event>> => {
   const drafting = draftingOf(drafter, brief, due);
@@ -187,19 +224,30 @@ export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promi
   if (!final.ok) {
     return final;
   }
-  const chunks = [...cutPlayback(final.value.text), ...foundChunks(final.value.verdict), ...unheldChunks(final.value.unheld), ...unreachedChunks(due)];
-  return { ok: true, value: { kind: 'drafted', chunks } };
+  const plan = final.value.text;
+  const trace = await recordSources(drafter.store, final.value.rows);
+  if (!trace.ok) return trace;
+  const asides = [...foundChunks(final.value.verdict), ...trace.value, ...unheldChunks(final.value.unheld, due.quick), ...unreachedChunks(due)];
+  const before = due.asides ?? due.previous ?? [];
+  // In quick mode a complete short plan fits on one screen. Keep long plans, review notes
+  // and subsequent changes in their own bounded chunks.
+  const initialChunks = due.quick && plan.trim().split('\n').length <= 22
+    ? [`${plan.trimEnd()}\n\nWhat's wrong or missing?`]
+    : cutPlayback(plan);
+  const changes = drafting.previous === null ? initialChunks : cutChanges(drafting.previous, plan);
+  const review = [...changes, ...asides.filter((chunk) => !before.includes(chunk))];
+  const chunks = review.length === 0 ? cutPlayback('## No changes\n\nThe draft stayed the same. Rephrase your edit or pass to keep it.') : review;
+  return { ok: true, value: { kind: 'drafted', plan, asides, chunks } };
 };
 
 /**
  * Accepts the staged draft: checks it again and copies it to the project's `keyframes.md` only when
- * the check is clean, giving the path it's at. A refusal says why: what the check found, or that a
- * `keyframes.md` is already there.
+ * the check is clean and it still matches the reviewed bytes where the log has them.
  */
-export const acceptPlan = async (store: Store): Promise<Read<string>> => {
+export const acceptPlan = async (store: Store, expected?: string): Promise<Read<string>> => {
   const verdict = await check(store.staged);
   if (clean(verdict)) {
-    return store.accept();
+    return store.accept(expected);
   }
   const findings = verdict.kind === 'checked' ? findingLines(verdict) : [];
   return { ok: false, problem: [`the draft can't be accepted: ${foundOf(verdict)}`, ...findings].join('\n') };

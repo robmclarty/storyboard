@@ -17,7 +17,12 @@ import { viewOf, type SlotView } from './inputs.js';
 const FOCUS = {
   competitive:
     'Who already solves this problem, for these people or people like them: tools, products, open-source projects and services. For each, how it solves the problem, and where the idea the person described differs from it or overlaps with it.',
+  academic:
+    'Find practical methods or algorithms in primary research papers and field studies. Explain the result in plain language, what might be worth trying within this project’s limits and where the evidence might not apply. Use the original study as the source. Skip generic advice.',
 } as const;
+
+/** A finding that could change the scope comes before one that could change how the work gets done. */
+const IMPACT = ['scope', 'approach', 'detail'] as const;
 
 /** A lens of research, by what it looks for. */
 export type Focus = keyof typeof FOCUS;
@@ -36,8 +41,11 @@ what to look for.
   discontinued, archived or not updated in years, unless it's still the closest thing there is,
   and then say so.
 - When a page shows its date, or the thing its latest release, say it in the finding.
-- Give back the five findings at most that would most change the plan if the person knew them:
-  the closest, the best known, the ones that do exactly what the person described.
+- Give back at most five distinct findings. Judge each by the decision it could change for
+  this person. Use "scope" if it could change what to build or whether to build at all,
+  "approach" if it changes how to meet a stated need or limit, and "detail" for a smaller
+  improvement. Within a group put the closest fit to the person's use and limits first.
+  Popularity alone carries no weight.
 - Each finding says what the thing is, by its name, and how it bears on the person's idea, in a
   sentence or two: how it does what they described, and where it differs.
 - Each finding gives the URL of the page you found it on, as you saw it, and the slot it bears on.
@@ -57,6 +65,7 @@ const findingsFor = (ids: readonly string[]) =>
       .array(
         z.object({
           slot: z.enum(ids).describe('The slot it bears on.'),
+          impact: z.enum(IMPACT).describe('The largest change the evidence warrants for this project.'),
           text: z.string().regex(/\S/).describe('What was found, by its name, and how it bears on the idea, in a sentence or two.'),
           source: z.string().regex(SOURCE, 'a source is a web address').describe('The URL of the page it was found on.'),
         }),
@@ -101,5 +110,11 @@ export const researchOn =
     }
     const schema = findingsFor(input.targets.map((target) => target.id));
     const read = await ask({ engine, ...reach, id: 'research', system: SYSTEM, schema, web: true }, promptOf(input));
-    return read.ok ? { ok: true, value: read.value.findings } : read;
+    if (!read.ok) {
+      return read;
+    }
+    // Preserve the model's order within each group. The order goes into the log, so a later
+    // turn needn't ask another model to compare the findings or repeat this step.
+    const ranked = read.value.findings.toSorted((a, b) => IMPACT.indexOf(a.impact) - IMPACT.indexOf(b.impact));
+    return { ok: true, value: ranked.map(({ slot, text, source }) => ({ slot, text, source })) };
   };

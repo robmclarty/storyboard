@@ -77,15 +77,13 @@ Headings and prose between the questions are for people, and the reader skips th
 | Lens | Slots | Lands in |
 | --- | --- | --- |
 | Frame | Problem, who it's for, what someone makes with it, appetite, no-gos, what done looks like, what it isn't, prior art and existing code | Intent prose; no-gos become Constraints |
-| Research | What already does this, and how the person's idea differs from it | Intent prose, as what it isn't; what the person would borrow becomes an Idea |
+| Research | Alternatives and optional academic methods | Intent prose, as what it isn't; what the person would borrow becomes an Idea |
 | Intent | Principles, constraints, decisions (options considered, and why), taste, open questions, ideas | `keyframes.md`: P, C, D, T, Q, I |
-| Behavior | Scenarios and features, acceptance criteria, what's out of scope, the check command | `spec.md`, and Scenarios in `keyframes.md` |
+| Behavior | Accepted scenarios, failure behavior, release boundaries and verification | `spec.md` |
 | Design | The feel, references, palette, type, density, voice, and a pick among style tiles | `design/` tokens and tiles, and Taste items |
 | Architecture | The parts, what each is for, how they connect, where each lives | `architecture.md`, and Map items |
 
-Folders appear as the build writes them, in the sketch's build order. Three are here so far:
-[`frame/`](frame/SKILL.md), whose first three questions are intake's,
-[`research/`](research/SKILL.md), which asks about what research found on the web once the frame
-is through ([its spec](../docs/specs/research_lenses.md)), and [`intent/`](intent/SKILL.md). Behavior, design and architecture follow in steps 4 to 6. The
-design lens sits behind a seam it can leave by: its folder here and its emitter in `src/emit/`,
-and nothing else.
+The main interview uses [frame](frame/SKILL.md), [research](research/SKILL.md) and
+[intent](intent/SKILL.md). [Behavior](behavior/SKILL.md) is a separate local pass over
+the accepted plan. It uses the same lens reader and question bank. Its answers go
+directly to the spec. It never updates the accepted Intent. Design and architecture are planned.

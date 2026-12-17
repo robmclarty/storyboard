@@ -80,8 +80,9 @@ export type Stamp = {
 /** One line of the log. */
 export type Entry = Stamp &
   (
-    | { readonly kind: 'asked'; readonly questions: readonly Question[] }
+    | { readonly kind: 'asked'; readonly questions: readonly Question[]; readonly quick?: true; readonly confirmed?: readonly { source: string; text: string }[] }
     | { readonly kind: 'answered'; readonly answers: readonly Answer[]; readonly updates: readonly Update[] }
+    | { readonly kind: 'reframed'; readonly text: string; readonly updates: readonly Update[] }
     | { readonly kind: 'classified'; readonly work: Work; readonly size: Size }
     | {
         readonly kind: 'researched';
@@ -90,7 +91,15 @@ export type Entry = Stamp &
         readonly notes: readonly string[];
       }
     | { readonly kind: 'done' }
-    | { readonly kind: 'drafted'; readonly chunks: readonly string[] }
+    | {
+        readonly kind: 'drafted';
+        /** Exactly what the person is shown. On current redrafts this is just what changed. */
+        readonly chunks: readonly string[];
+        /** The complete staged text, also kept on a redraft. Older logs only have chunks. */
+        readonly plan?: string;
+        /** All current review prompts outside the plan, even those already passed. */
+        readonly asides?: readonly string[];
+      }
     | { readonly kind: 'passed'; readonly chunk: number }
     | {
         readonly kind: 'corrected';
@@ -107,6 +116,7 @@ export type Entry = Stamp &
 const KINDS = [
   'asked',
   'answered',
+  'reframed',
   'classified',
   'researched',
   'done',
@@ -296,13 +306,19 @@ const entryFields = (raw: unknown, names: readonly string[]): readonly [Fields, 
 /** How each kind of entry reads, building it with its fields in their usual order. */
 const ENTRIES: { readonly [K in Entry['kind']]: (raw: unknown) => Extract<Entry, { kind: K }> } = {
   asked: (raw) => {
-    const [fields, stamp] = entryFields(raw, ['questions']);
+    const quick = objectAt(raw, 'the entry').get('quick') === true;
+    const sources = objectAt(raw, 'the entry').has('confirmed');
+    const [fields, stamp] = entryFields(raw, ['questions', ...(quick ? ['quick'] : []), ...(sources ? ['confirmed'] : [])]);
+    const confirmed = sources ? listAt(fields.get('confirmed'), '"confirmed"', (value, where) => {
+      const pair = fieldsAt(value, where, ['source', 'text']);
+      return { source: textAt(pair.get('source'), 'source'), text: textAt(pair.get('text'), 'text') };
+    }, SOME) : [];
     const questions = listAt(fields.get('questions'), '"questions"', questionAt, [1, 4]);
     distinct(
       questions.map((question) => question.id),
       '"questions"',
     );
-    return { kind: 'asked', ...stamp, questions };
+    return { kind: 'asked', ...stamp, questions, ...(confirmed.length ? { confirmed } : {}), ...(quick ? { quick: true } : {}) };
   },
   answered: (raw) => {
     const [fields, stamp] = entryFields(raw, ['answers', 'updates']);
@@ -312,6 +328,10 @@ const ENTRIES: { readonly [K in Entry['kind']]: (raw: unknown) => Extract<Entry,
       '"answers"',
     );
     return { kind: 'answered', ...stamp, answers, updates: updatesAt(fields.get('updates')) };
+  },
+  reframed: (raw) => {
+    const [fields, stamp] = entryFields(raw, ['text', 'updates']);
+    return { kind: 'reframed', ...stamp, text: textAt(fields.get('text'), '"text"'), updates: updatesAt(fields.get('updates')) };
   },
   classified: (raw) => {
     const [fields, stamp] = entryFields(raw, ['work', 'size']);
@@ -329,8 +349,11 @@ const ENTRIES: { readonly [K in Entry['kind']]: (raw: unknown) => Extract<Entry,
   },
   done: (raw) => ({ kind: 'done', ...entryFields(raw, [])[1] }),
   drafted: (raw) => {
-    const [fields, stamp] = entryFields(raw, ['chunks']);
-    return { kind: 'drafted', ...stamp, chunks: listAt(fields.get('chunks'), '"chunks"', textAt, SOME) };
+    const full = objectAt(raw, 'the entry').has('plan');
+    const [fields, stamp] = entryFields(raw, full ? ['chunks', 'plan', 'asides'] : ['chunks']);
+    const chunks = listAt(fields.get('chunks'), '"chunks"', textAt, SOME);
+    const snapshot = full ? { plan: textAt(fields.get('plan'), '"plan"'), asides: listAt(fields.get('asides'), '"asides"', textAt, ANY) } : {};
+    return { kind: 'drafted', ...stamp, chunks, ...snapshot };
   },
   passed: (raw) => {
     const [fields, stamp] = entryFields(raw, ['chunk']);

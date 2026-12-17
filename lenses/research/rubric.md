@@ -1,9 +1,7 @@
 # Research: rubric
 
-The research lens's slot drafts into the Intent: how the work differs from a thing research found
-is what the work isn't. Everything here holds only what the person said about a finding. What
-research found and the person didn't take up stays out of the plan: the record of what was found
-is the answers log, not `keyframes.md`.
+The Intent says how the work differs from a rival. Ideas can hold a method the person wants to
+try. Keep unclaimed findings in the answers log.
 
 ## A good draft from research
 
@@ -17,6 +15,8 @@ is the answers log, not `keyframes.md`.
   open a Question. Each of those ends with its source in parentheses, so a reader can follow it,
   and stays under keyframes' 60 words for an item.
 - It's never a Decision: research found it, and a person decides.
+- A method stays a possible trial. Keep any caveat the person named, cite the original study,
+  and leave out a method they dismissed.
 
 ## Defaults to steer away from
 

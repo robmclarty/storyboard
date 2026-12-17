@@ -20,3 +20,17 @@ they answer. The bank gives the shape of a good question, not the words to use.
   - option: It's worth borrowing from
   - option: It's close enough to rethink the work
   - recommended: Not at all: it isn't close enough to matter
+
+## What might work here
+
+- **methods-try**: What, if anything, would you try from this study?
+  - kind: open
+  - slots: methods
+  - recommended: I'd test the smallest part of the method on a real example before committing to it.
+- **methods-fit**: How does this method fit the time and resources you have?
+  - kind: menu
+  - slots: methods
+  - option: Try it on one example first
+  - option: Keep the question open until we have stronger evidence
+  - option: Leave it out
+  - recommended: Try it on one example first

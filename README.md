@@ -1,38 +1,35 @@
 # storyboard
 
-storyboard interviews a person the way 20 questions works: open and broad first, then narrow,
-each question chosen to cut the most uncertainty, until it knows enough to draft. Then it drafts
-first versions of what the rest of the toolchain builds from:
+Turn an idea or an existing project into a small, reviewed plan. Start with three answers.
+Storyboard shows what it understood, drafts `keyframes.md`, and checks the file before it
+can be accepted. A second pass can turn the accepted scenarios into `spec.md`.
 
-- `keyframes.md` for intent;
-- `spec.md` for behavior;
-- design tiles and tokens for how it looks;
-- a map of the parts.
+## Choose a starting point
 
-A person corrects them; nothing is signed blind. The drafts feed volley, plumbbob, runciter,
-ridgeline or a person.
+| What you need | Command |
+| --- | --- |
+| A first draft after three answers | `storyboard turn --quick` |
+| Time to explore decisions, trade-offs and alternatives | `storyboard turn` |
+| A local review of an existing project's evidence | `storyboard inspect` |
+| Questions grounded in that project | `storyboard turn --existing` |
+| A look at a session without advancing it | `storyboard status` |
 
-In animation, storyboards come before keyframes, and they're drawn broad before they're tight.
-
-Where storyboard ends and keyframes begins, in one line: keyframes reads the tree, storyboard
-reads the prose, and a person writes the why.
+At a terminal, **/pause** saves your place. Run `storyboard turn` again to pick up at the
+next question. **/draft** uses the answers so far, including completed answers in the
+current round. Give at least one intake answer first. Quick interviews skip web research.
+A very small change may need no plan at all.
 
 ## Status
 
-The first interview runs end to end, from the command line, for a new project: intake's three
-open questions, the frame lens, research on the web into what already does the same thing (on
-the claude CLI only, so far), the intent lens, a drafted `keyframes.md` played back a chunk at a
-time, and an accept that writes it only when `keyframes check --strict` passes. Existing
-projects, the behavior, design and architecture lenses, and `spec.md` come later. Three live
-interviews have run. Two redrafted keyframes' own plan from its owner's memory: the first
-([its record](docs/research/keyframes-redraft.md)), and a second after the fixes it asked for
-([its record](docs/research/keyframes-second-redraft.md)). The third was the first with research,
-on a fresh idea ([its record](docs/research/first-research-interview.md)). The system prompts are
-still first drafts.
+The CLI and Claude Code skill share one interview. Intake, project inspection, optional
+web research, intent, review, scoped plans and a follow-up behavior spec are available.
+Design tiles, a full architecture map and a Zed server remain planned.
 
-- [The sketch](docs/specs/initial_sketch.md) is the idea, the reasoning behind it, and the build
-  order.
-- [The architecture](docs/architecture.md) is the map the build fills.
+- [The sketch](docs/specs/initial_sketch.md) explains the idea and build order.
+- [The architecture](docs/architecture.md) maps the modules.
+- [The interview benchmark](docs/research/benchmark.md) covers accuracy, speed and annoyance.
+- [The first interview with research](docs/research/first-research-interview.md) records
+  the earlier live work and links to the two Keyframes interviews.
 
 ## Running an interview
 
@@ -92,8 +89,12 @@ line:
   second one takes it. Intake's questions recommend nothing, so an empty line asks again.
 - **An answer with no words.** An answer to a question with no letter or digit in it, such as
   `…` or `?`, is asked again.
-- **Research.** Once the frame is through, it says it's about to look on the web for what
-  already does this. Enter runs that, which takes a few minutes, and `skip` drafts without it.
+- **The working brief.** After intake you see what Storyboard understood. At the research
+  break, type a correction to update it, press Enter to search, type `skip` to keep interviewing
+  without web research, or use `/draft`. A correction shows the revised brief before a search.
+  The Claude CLI searches for alternatives by default. Set `STORYBOARD_METHODS=1` to include
+  academic methods in the same pass. Only the strongest remaining finding per topic goes to
+  the next round. Other providers record that research is unavailable.
 - **A chunk of the draft.** Enter passes it, and anything else corrects it.
 - **The accept.** Only `y` or `yes` accepts. An empty line, or `no`, stops with nothing
   accepted, and anything else corrects the last chunk.
@@ -111,12 +112,72 @@ An answer is one line. End a line with `\` to carry on to the next: the lines ar
 one space. An answer taken by Enter or by number goes into the log as the recommendation's or
 the option's text, word for word.
 
-While a model works it prints one line saying so, such as `Thinking…`, and nothing more until
-the next prompt.
+At a terminal, each complete answer is saved in `pending.json` until its round is submitted.
+Ctrl-D and `/pause` stop here. An unfinished line is lost. During a break, `storyboard status`
+shows the last saved answer and what comes next. Resume in the terminal or with JSON to finish
+a partial round. A saved round that failed during interpretation can be retried without
+retyping it. The log records the complete round once. Playback compares revisions and shows
+removed items alongside edits. A short quick draft fits in a single review chunk, followed
+by any gaps. Only an explicit acceptance publishes it.
 
-Ctrl-D stops it. The session is in its files, so stopping loses only the replies typed for the
-round in hand, and the next `storyboard turn` shows that round again. `--done` stops the asking
-and drafts on the first turn.
+### Optional feedback
+
+Type `/rate 4 Too many choices` at an interview prompt or run the following between sessions.
+Use **1 for frictionless** through **5 for very annoying**. The note is optional.
+
+```bash
+storyboard rate 4 --note "The second round repeated my first answer."
+storyboard status --json
+```
+
+The rating records the stage and time. It stays in the session's `feedback.jsonl`, separate
+from model input and project artifacts. There is no survey to dismiss. No rating means
+unknown. The report also counts questions, responses, recommendations matched, rounds with no
+updates, corrections and drafts. Elapsed time includes breaks. Checklist coverage and
+acceptance alone cannot measure correctness. The [benchmark](docs/research/benchmark.md)
+describes how to compare drafts with their original answers.
+
+### Existing projects
+
+```bash
+storyboard inspect
+storyboard turn --existing --from docs/decisions.md:12 --from C3
+```
+
+`inspect` reads a bounded sample of local project documents, component folders, tests,
+rules and package scripts. It needs no model and writes nothing. Review its proposed
+placements and evidence. Explicit contradictions such as a missing file can set an item
+aside. The survey cannot prove that every other statement is true.
+
+`--existing` uses a few component names and a relevant excerpt in intake. Each optional
+`--from` selects a standing core item using a unique label or the printed path and line.
+Selected text and the intake questions go to the configured models along with your answers.
+The full table stays in `.storyboard/<slug>/sources.md`. Playback lists the item IDs
+linked to confirmed records and flags any selected sources the draft missed. Existing
+decision logs are preserved. A root plan already on disk is never overwritten.
+
+After accepting a root, [preview and publish plans for parts](docs/specs/parts.md).
+A component plan goes beside the component. A concern spanning folders goes under
+`docs/plans/<concern>/keyframes.md`. Each has a local source table in the session.
+
+### From an accepted plan to a behavior spec
+
+```bash
+storyboard spec
+storyboard spec --ask
+storyboard spec --accept
+```
+
+The first command previews a local draft. The optional second command asks only for
+missing details, such as what should happen on failure. Enter leaves a gap open and
+`/pause` saves your place. Accepted Scenarios supply the acceptance criteria. Review the
+preview before publishing with `--accept`. The root plan must still match the accepted text
+in the session. These commands work without a model, never run
+a check command you supply and refuse to overwrite an existing `spec.md`.
+
+All session commands take the same optional slug and `--dir`. For example, use
+`storyboard rate 2 notes` and `storyboard status notes` for the session `notes`.
+Treat the session folder as private working notes when sharing a project.
 
 It asks only when stdin and stdout are both a terminal. Piped or redirected, or with `--json`,
 `--accept` or `--no-input`, it runs one turn, prints what's waiting and exits. `--no-input` is
@@ -153,14 +214,15 @@ storyboard turn <<'ANSWERS'
 ANSWERS
 ```
 
-Once the frame is through, a call stops to say storyboard is about to look on the web for what
-already does this. The next call, with no answers, runs that research, which takes a few minutes,
+At the research checkpoint, send a correction under `frame`, such as
+`{"frame":"This is for the whole team."}`, or run `turn --skip-research` to continue
+without searching. A plain next call with no answers starts the search, which takes a few minutes,
 and then asks about what it found, each question with its source. On the other providers research
 doesn't run yet, and the interview goes on without it.
 
 When nothing is worth asking, or you pass `--done`, it drafts `keyframes.md` and plays it back a
 chunk at a time. Reply under the chunk's id: a blank reply passes it, and anything else corrects
-it. Corrections are redrafted after the last chunk, and only the chunks that changed come back:
+it. Corrections are redrafted after the last chunk, and the next review shows additions, removals and edits. For example,
 
 ```bash
 storyboard turn <<'ANSWERS'
@@ -178,7 +240,7 @@ keyframes' agent snippet, to paste
 into `AGENTS.md` or whatever file your agents read, so they read the plan from the first commit.
 `--json` prints each turn as JSON, for a front end, the snippet under `snippet`.
 
-## How it will work
+## How it works
 
 - **One planner, one loop.** Every turn is one pure step: the brief and an answer go in, an
   updated brief and the next questions come out. The brief lives in files, in
@@ -189,12 +251,11 @@ into `AGENTS.md` or whatever file your agents read, so they read the plan from t
 - **Broad, then narrow.** Early questions are open. Later ones offer two to four options, with a
   recommended answer. It stops when the person says "done", or when no question is worth its
   cost. Anything still open becomes an open question with a default beside it, never a guess.
-- **Existing projects too.** It reads a project's docs and code, proposes where each decision
-  belongs (the root plan, a part's plan, or the log), and writes nothing until the person
-  accepts.
-- **Two front ends.** A Claude Code plugin, and a CLI that also serves ACP for Zed. Both are thin
+- **Existing projects too.** It proposes where each decision belongs and publishes only
+  reviewed plans.
+- **Two front ends.** A Claude Code plugin and a CLI. Both are thin
   over the same loop.
-- **Local first.** A local model classifies and samples; a frontier model asks and drafts. No
+- **Local first.** A local model classifies intake and a frontier model asks and drafts. No
   telemetry.
 
 ## Layout

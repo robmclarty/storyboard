@@ -42,12 +42,13 @@ const slotLines = ({ slot, status, value, asked: count, recommended }: SlotState
 const findingLine = ({ id, slot, text, source, raised }: FindingState): string =>
   item(`${id}, on ${slot}, ${raised ? 'asked about' : 'not asked about yet'}: ${text} (${source})`);
 
-/** What research found, once it has run: each finding, or that it found nothing. */
-const researchLines = ({ researched, findings }: Brief): readonly string[] => {
+/** Report failed, skipped and empty searches alongside any findings from other lenses. */
+const researchLines = ({ researched, findings, researchNotes }: Brief): readonly string[] => {
   if (!researched) {
     return [];
   }
-  return ['', '## What research found', '', ...(findings.length === 0 ? ['Nothing worth asking about.'] : findings.map(findingLine))];
+  const lines = [...researchNotes.map(item), ...findings.map(findingLine)];
+  return ['', '## What research found', '', ...(lines.length === 0 ? ['Nothing worth asking about.'] : lines)];
 };
 
 /** Renders the brief as `brief.md`: intake's read of the work, each lens's slots in order, then what research found. */

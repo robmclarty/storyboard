@@ -2,10 +2,15 @@ import { readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import type { Read } from './brief/index.js';
-import { runTurn, type Request, type Shown } from './flow.js';
+import { lastSaved, type Read } from './brief/index.js';
+import { loadSession, runTurn, type Request, type Shown } from './flow.js';
 import { openModels, settingsOf, type Models, type Settings } from './models/index.js';
-import { promptFor, type Ask, type Reply, type Terminal, type Waiting } from './prompt.js';
+import { partPlan } from './parts.js';
+import { renderSurvey } from './place.js';
+import { readRepo } from './repo.js';
+import { rate, spec, status } from './review.js';
+import { openStore, savedRound, type Store } from './store.js';
+import { promptFor, type Ask, type Reply, type Terminal } from './prompt.js';
 
 /** Where the CLI reads and writes: stdout for what was asked for, stderr for usage problems and errors. */
 export type Io = {
@@ -36,26 +41,34 @@ export const live: Shell = { models: openModels, now: () => new Date().toISOStri
 
 const USAGE = `Usage:
   storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]
+                  [--quick] [--skip-research] [--existing [--from <source>]]
+  storyboard inspect [--dir <project>] [--json]
+  storyboard part <concern> [slug] --from <source> --from <source> --from <source>
+                  [--why <purpose>] [--accept] [--dir <project>]
+  storyboard status [slug] [--dir <project>] [--json]
+  storyboard rate <1-5> [slug] [--note <text>] [--dir <project>]
+  storyboard spec [slug] [--ask | --accept] [--dir <project>]
   storyboard --help | --version
 `;
 
-const HELP = `storyboard interviews a person broad to narrow, then drafts the intent, spec, design and
-map the rest of the toolchain builds from.
+const HELP = `storyboard turns an interview into a reviewed plan and an optional behavior spec.
 
 ${USAGE}
 storyboard turn runs the interview for the session <slug>, which is the project folder's name
 unless you give one. Its files are in <project>/.storyboard/<slug>/.
 
 At a terminal it asks: it shows what's waiting, reads each reply as a line, and goes on turn
-after turn until the draft is accepted, a turn can't go on, or you stop with Ctrl-D. Stopping
-loses only the replies typed for the round in hand, and the next storyboard turn shows that
-round again.
+after turn until the draft is accepted, a turn can't go on, or you stop with Ctrl-D or /pause.
+Each completed answer is saved locally. At a question /draft uses the answers so far.
+Use status to see progress without advancing. /rate scores annoyance from 1 (frictionless) to
+5 (very annoying) at any time. After acceptance, spec previews a behavior spec.
+Use spec --ask for gaps and spec --accept to publish the preview.
 
   a menu           a number is that option, Enter is the recommended one, and any other text is
                    your own words
   an open question type your answer; an empty line shows the recommended answer, and a second
                    one takes it
-  research         Enter runs it, and skip drafts without it
+  research         Enter searches, skip keeps interviewing, or type a correction
   a chunk          Enter passes it, and anything else corrects it
   the accept       only y or yes accepts; an empty line, or no, stops with nothing accepted,
                    and anything else corrects the last chunk
@@ -70,6 +83,11 @@ reply to a chunk passes it, and anything else corrects it. With no answers, it s
 waiting again. An answer to a question needs words: one with no letter or digit in it is refused,
 and the round still waits.
 
+  --from <source>  select a standing core rule by file:line or unique ID at intake
+  --quick          start with three questions then draft, without research
+  --skip-research  at the checkpoint, continue with intent without searching
+  --existing       start with evidence from this project (a short excerpt and part
+                   names may reach the models with your answers). Use inspect locally first.
   --dir <project>  the project being planned (default: this folder)
   --json           print what comes next as JSON, for a front end
   --done           stop asking and draft now; at a terminal, for the first turn only
@@ -79,6 +97,7 @@ and the round still waits.
 It reaches a local model on Ollama, and a frontier model through the provider you choose. It
 reads these settings from the environment:
 
+  STORYBOARD_METHODS            set to 1 to include research on methods
   STORYBOARD_LOCAL_MODEL        the local model, such as qwen3:4b-instruct
   OLLAMA_HOST                   where Ollama runs, such as mini.local
   STORYBOARD_FRONTIER_PROVIDER  claude-cli (the default), anthropic or openrouter
@@ -112,6 +131,10 @@ type Turn = {
   readonly done: boolean;
   readonly accept: boolean;
   readonly noInput: boolean;
+  readonly from: readonly string[];
+  readonly quick: boolean;
+  readonly existing: boolean;
+  readonly skipResearch: boolean;
 };
 
 /** Reads the arguments after `turn`, or says what's wrong with them. */
@@ -125,14 +148,22 @@ const turnArgs = (args: readonly string[]): Turn | string => {
         dir: { type: 'string' },
         json: { type: 'boolean', default: false },
         done: { type: 'boolean', default: false },
+        from: { type: 'string', multiple: true },
+        quick: { type: 'boolean', default: false },
+        existing: { type: 'boolean', default: false },
+        'skip-research': { type: 'boolean', default: false },
         accept: { type: 'boolean', default: false },
         'no-input': { type: 'boolean', default: false },
       },
     });
+    if (values.from && !values.existing) return 'Select sources with --existing --from <path:line>.';
     if (positionals.length > 1) {
       return `turn takes one slug at most, and was given ${positionals.length}: ${positionals.join(' ')}`;
     }
-    return { slug: positionals[0], dir: values.dir, json: values.json, done: values.done, accept: values.accept, noInput: values['no-input'] };
+    return {
+      slug: positionals[0], dir: values.dir, json: values.json, done: values.done, accept: values.accept, noInput: values['no-input'],
+      from: values.from ?? [], quick: values.quick, existing: values.existing, skipResearch: values['skip-research'],
+    };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
@@ -204,44 +235,32 @@ const textOf = (shown: Shown): string => {
     case 'refused':
       return shown.problem;
     case 'no-planner':
-    case 'research':
       return shown.message;
+    case 'research':
+      return `${shown.message}\nRun the next turn to search, --skip-research to keep interviewing without it, or --done to draft. Send a correction under "frame".`;
     default:
       return '';
   }
 };
 
 /** What the person sends with one turn: their answers, and whether they said done or accepted. */
-type Said = Pick<Request, 'answers' | 'done' | 'accept'>;
+type Said = Pick<Request, 'answers' | 'done' | 'accept' | 'skipResearch' | 'waitForResearch'>;
 
 /** A turn that carries nothing but `answers`. */
 const sending = (answers: Said['answers']): Said => ({ answers, done: false, accept: false });
 
-/** What the next turn sends for what the person said at a prompt. Skipping the research is saying done. */
+/** What the next turn sends for what the person said at a prompt. */
 const saidOf = (reply: Exclude<Reply, { kind: 'stop' }>): Said => {
   switch (reply.kind) {
     case 'answers':
       return sending(reply.answers);
     case 'accept':
       return { ...sending({}), accept: true };
+    case 'draft':
+      return { ...sending(reply.answers), done: true };
     default:
-      return { ...sending({}), done: true };
+      return { ...sending({}), skipResearch: true };
   }
-};
-
-/** What the terminal says a turn is doing while it runs, when the shell can't tell more. */
-const THINKING = 'Thinking…';
-
-/**
- * What the turn after a reply is doing, as far as the shell can know without asking the flow:
- * Enter at the research stop runs the research, an accept checks the draft, and anything else is
- * a model reading, asking or drafting.
- */
-const doingAfter = (shown: Waiting, reply: Exclude<Reply, { kind: 'stop' }>): string => {
-  if (reply.kind === 'accept') {
-    return 'Checking the draft…';
-  }
-  return shown.kind === 'research' && reply.kind === 'answers' ? 'Looking on the web, which takes a few minutes…' : THINKING;
 };
 
 /**
@@ -252,15 +271,16 @@ const doingAfter = (shown: Waiting, reply: Exclude<Reply, { kind: 'stop' }>): st
  */
 const converse = async (
   terminal: Terminal,
+  store: Store,
+  resumeCommand: string,
   first: Said,
   once: (said: Said) => Promise<Read<Shown>>,
   fail: (problem: string) => number,
 ): Promise<number> => {
   let said = first;
-  let doing = THINKING;
+  let firstRound = true;
   let last: string | undefined;
   for (;;) {
-    terminal.print(`${doing}\n`);
     const shown = await once(said);
     if (!shown.ok) {
       return fail(shown.problem);
@@ -271,15 +291,44 @@ const converse = async (
       return 0;
     }
     last = value.kind === 'accept' ? value.id : last;
-    const reply = await promptFor(terminal, value, last);
+    let input = terminal;
+    if (value.kind === 'questions') {
+      const saved = await savedRound(store, value.questions.map((question) => question.id));
+      if (!saved.ok) return fail(saved.problem);
+      const count = Object.keys(saved.value).length;
+      if (firstRound) {
+        terminal.print('Answers save as you go. /pause to stop · /draft for a plan · /rate for feedback\n');
+        firstRound = false;
+      }
+      if (count) terminal.print(`${lastSaved(saved.value)}\n`);
+      input = {
+        ...terminal, saved: saved.value,
+        remember: async (answers) => {
+          const written = await store.save('pending.json', JSON.stringify(answers));
+          if (!written.ok) throw new Error(written.problem);
+        },
+      };
+    }
+    const reply = await promptFor(input, value, last);
     if (reply.kind === 'stop') {
-      terminal.print(value.kind === 'refused' ? '' : 'Stopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n');
+      terminal.print(value.kind === 'refused' ? '' : `Paused. Resume with ${resumeCommand}\n`);
       return value.kind === 'refused' ? 1 : 0;
     }
-    doing = doingAfter(value, reply);
     said = saidOf(reply);
   }
 };
+
+// A rating never reaches the interview, including at a correction or a spec prompt.
+const withRatings = (ask: Ask, print: Io['stdout'], key: Pick<Request, 'project' | 'slug'>, now: Shell['now'], stage?: 'spec'): Ask =>
+  async (label) => {
+    for (;;) {
+      const line = await ask(label);
+      const command = line === null ? null : /^\s*\/rate(?:\s+(\S+)(?:\s+(.+))?)?\s*$/.exec(line);
+      if (!command) return line;
+      const result = await rate(key, command[1] ?? '', command[2], now(), stage);
+      print(`${result.ok ? result.value : result.problem}\n`);
+    }
+  };
 
 /** Runs `storyboard turn` with what follows it, and returns its exit code. */
 const turn = async (args: readonly string[], io: Io, shell: Shell): Promise<number> => {
@@ -308,13 +357,26 @@ const turn = async (args: readonly string[], io: Io, shell: Shell): Promise<numb
   }
   const project = resolve(io.cwd, parsed.dir ?? '.');
   const slug = parsed.slug ?? basename(project);
-  const first: Said = { answers, done: parsed.done, accept: parsed.accept };
+  const store = openStore(project, slug);
+  if (!store.ok) return fail(store.problem);
+  const first: Said = {
+    answers, done: parsed.done, accept: parsed.accept, skipResearch: parsed.skipResearch,
+    waitForResearch: ask !== undefined || parsed.noInput,
+  };
   // The models are opened once and let go once, however many turns the call runs.
   const models = shell.models(settings.value);
-  const once = (said: Said): Promise<Read<Shown>> => runTurn({ models, now: shell.now }, { project, slug, ...said });
+  const once = (said: Said): Promise<Read<Shown>> => runTurn(
+    { models, now: shell.now, ...(ask ? { progress: (line: string) => io.stdout(`${line}\n`) } : {}) },
+    {
+      project, slug, ...said, interactive: ask !== undefined, from: said === first ? parsed.from : [],
+      existing: parsed.existing, quick: parsed.quick, methods: io.env['STORYBOARD_METHODS'] === '1',
+    },
+  );
   try {
     if (ask !== undefined) {
-      return await converse({ ask, print: io.stdout }, first, once, fail);
+      const resumeCommand = commandFor(parsed.slug, parsed.dir);
+      const prompt = withRatings(ask, io.stdout, { project, slug }, shell.now);
+      return await converse({ ask: prompt, print: io.stdout }, store.value, resumeCommand, first, once, fail);
     }
     const shown = await once(first);
     if (!shown.ok) {
@@ -339,6 +401,9 @@ export const run = async (argv: readonly string[], io: Io, shell: Shell): Promis
   if (argv[0] === 'turn') {
     return turn(argv.slice(1), io, shell);
   }
+  if (['rate', 'status', 'inspect', 'spec', 'part'].includes(argv[0] ?? '')) {
+    return local(argv, io, shell.now);
+  }
   if (argv.includes('--version')) {
     const found = version();
     if (found === undefined) {
@@ -350,4 +415,71 @@ export const run = async (argv: readonly string[], io: Io, shell: Shell): Promis
   }
   io.stderr(`storyboard: unknown argument "${argv[0] ?? ''}"\n\n${USAGE}`);
   return 2;
+};
+
+const quote = (arg: string) => /^[\w./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+
+/** Print the actual session and project for resuming, including names with spaces. */
+const commandFor = (slug?: string, dir?: string): string => {
+  return ['storyboard turn', ...(dir ? ['--dir', quote(dir)] : []), ...(slug ? [quote(slug)] : [])].join(' ');
+};
+
+/** These operations are local even when no model settings exist. */
+const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promise<number> => {
+  const command = argv[0];
+  const fail = (problem: string): number => {
+    io.stderr(`storyboard: ${problem}\n`);
+    return 2;
+  };
+  const print = (text: string): number => {
+    io.stdout(`${text.trimEnd()}\n`);
+    return 0;
+  };
+  try {
+    const { positionals, values } = parseArgs({
+      args: argv.slice(1), allowPositionals: true,
+      options: {
+        dir: { type: 'string' }, json: { type: 'boolean' }, note: { type: 'string' },
+        from: { type: 'string', multiple: true }, why: { type: 'string' },
+        ask: { type: 'boolean' }, accept: { type: 'boolean' },
+      },
+    });
+    const project = resolve(io.cwd, values.dir ?? '.');
+    const concern = command === 'part' ? positionals.shift() : undefined;
+    const score = command === 'rate' ? positionals.shift() : undefined;
+    if (positionals.length > (command === 'inspect' ? 0 : 1)
+      || (values.note !== undefined && command !== 'rate')
+      || ((values.from || values.why !== undefined) && command !== 'part')
+      || (values.ask && command !== 'spec')
+      || (values.accept && command !== 'spec' && command !== 'part')
+      || (values.json && command !== 'inspect' && command !== 'status')) return fail(USAGE);
+    const key = { project, slug: positionals[0] ?? basename(project) };
+    switch (command) {
+      case 'part': {
+        const result = await partPlan({ ...key, concern: concern ?? '', from: values.from ?? [], why: values.why, accept: values.accept ?? false });
+        return result.ok ? print(result.value) : fail(result.problem);
+      }
+      case 'inspect': {
+        const survey = await readRepo(project);
+        return survey.ok ? print(values.json ? JSON.stringify(survey.value) : renderSurvey(survey.value)) : fail(survey.problem);
+      }
+      case 'rate': {
+        const saved = await rate(key, score ?? '', values.note, now());
+        return saved.ok ? print(saved.value) : fail(saved.problem);
+      }
+      case 'status': {
+        const report = await status(key);
+        return report.ok ? print(values.json ? JSON.stringify(report.value.details) : report.value.text) : fail(report.problem);
+      }
+      default: {
+        if (values.ask && (!io.ask || values.accept)) return fail('Use spec --ask at a terminal, then --accept separately.');
+        const loaded = await loadSession(key);
+        if (!loaded.ok) return fail(loaded.problem);
+        const result = await spec({ ...loaded.value, accept: values.accept ?? false, ...(values.ask && io.ask ? { ask: withRatings(io.ask, io.stdout, key, now, 'spec') } : {}) });
+        return result.ok ? print(result.value) : fail(result.problem);
+      }
+    }
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
+  }
 };

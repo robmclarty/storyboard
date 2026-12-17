@@ -60,6 +60,7 @@ const brief = (rows: readonly Row[], { intake = [] }: { readonly intake?: readon
     size: null,
     findings: [],
     researched: false,
+    researchNotes: [],
   };
 };
 

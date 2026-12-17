@@ -13,6 +13,11 @@ recommends as the bank does. [The lens README](../README.md) gives the form each
 
 ## Principles
 
+- **principles-tradeoff**: If you had one afternoon left, which part would you protect at the expense of the rest?
+  - kind: open
+  - slots: principles
+  - recommended: Make the most common task work end to end before adding more options.
+
 - **principles-wins**: When two good things pull against each other, which usually wins?
   - kind: menu
   - slots: principles

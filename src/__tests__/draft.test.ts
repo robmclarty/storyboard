@@ -13,6 +13,7 @@ import type { Lens } from '../lens.js';
 import { modelsOn } from '../models/index.js';
 import { PACING, schedule } from '../scheduler.js';
 import { openStore, type Store } from '../store.js';
+import type { Event } from '../turn.js';
 
 // The draft step on fascicle's stub engine through the real models edge, a real store in a temp
 // directory and the real `keyframes check`: what the model is given, and what it isn't trusted with.
@@ -129,6 +130,42 @@ const drafting = (reply: unknown) => {
 };
 
 describe('draftPlan', () => {
+  test('keeps the survey and a current source table outside the plan, including unused records and final item IDs', async () => {
+    const source = 'docs/decisions.md:5';
+    const other = 'AGENTS.md:3';
+    const confirmed = [{ source, text: 'Only the owner may export.' }, { source: other, text: 'Never contact a server.' }];
+    const local = constraint('Local!', 'Only the owner may export.', [{ kind: 'review' }]);
+    const first = { ...constraint('local', 'Never contact a server.', [{ kind: 'review' }]), origin: other };
+    const make = async (items: readonly unknown[], previous?: Extract<Event, { kind: 'drafted' }>) => {
+      const { models } = drafting({ intent: 'Notes.', items, open: [] });
+      const change = previous?.plan !== undefined
+        ? { previous: previous.chunks, plan: previous.plan, asides: previous.asides ?? [] }
+        : {};
+      const result = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES, confirmed }, BRIEF, due(change)));
+      if (result.kind !== 'drafted') throw new Error('Expected draft');
+      return result;
+    };
+    const survey = '# Existing project\n\nSurvey stays here.\n';
+    valueOf(await store.save('sources.md', survey));
+    const initial = await make([first, { ...local, origin: source }]);
+    expect(initial.plan).not.toContain(source);
+    expect(initial.chunks.join('\n')).toContain(`C2 (local-2) · ${source}`);
+    const table = valueOf(await store.read('sources.md'));
+    expect(table).toContain(`| ${source} | C2 (local-2) |`);
+    expect(table).toContain(`| ${other} | C1 (local) |`);
+    const revised = await make([first, local], initial);
+    expect(revised.plan).toBe(initial.plan);
+    expect(revised.chunks).toHaveLength(1);
+    expect(revised.chunks[0]).toContain(`Unmapped · ${source}`);
+    const saved = valueOf(await store.read('sources.md'));
+    expect(saved.startsWith(survey)).toBe(true);
+    expect(saved.match(/## Sources in this draft/g)).toHaveLength(1);
+    expect(saved).toContain(`| ${source} | Unmapped |`);
+    expect(saved).not.toContain('C2 (local-2)');
+    const again = await make([first, { ...local, text: 'An owner may export.' }], revised);
+    expect(again.chunks.join('\n')).not.toContain('Sources in this draft');
+  });
+
   test('puts beside an open question what the question it names recommended, word for word, and never the latest default', async () => {
     const { models } = drafting({
       intent: 'Notes get lost between devices.',
@@ -190,6 +227,15 @@ describe('draftPlan', () => {
     const asked = due().open.filter((open) => open.slot.id === 'taste');
     const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due({ open: asked })));
     expect(event.kind === 'drafted' && event.chunks.some((chunk) => chunk.startsWith(UNREACHED))).toBe(false);
+  });
+
+  test('the quick draft groups the topics it skipped into one short invitation', async () => {
+    const { models } = drafting({ intent: 'Notes.', items: [constraint('offline', 'Never send a note off this device.')], open: [] });
+    const event = valueOf(await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due({ quick: true })));
+    expect(event.kind === 'drafted' && event.chunks.at(-2)).toContain('Name a test and its file, say who checks these in review, or pass.');
+    expect(event.kind === 'drafted' && event.chunks.at(-1)).toBe(
+      [UNREACHED, '', 'We skipped ideas.', 'Add anything essential now, or pass.', '', "What's wrong or missing?"].join('\n'),
+    );
   });
 
   test("a redraft's draft before leaves out what the check found and what the interview didn't reach", async () => {

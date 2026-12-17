@@ -5,6 +5,15 @@ it's built: [Built](#built) says where the build differs from this page. It come
 live interview with research, run the same day, whose log is `.storyboard/my-idea/answers.jsonl`
 in that run's scratch project ([its record](../research/first-research-interview.md)).
 
+## Current behavior
+
+The original design below records the first build. The [CLI guide](../../README.md#running-an-interview)
+covers the current commands. Completed answers survive a pause inside a round. Use `/draft`
+to draft early and `/rate` to record optional feedback. The working brief appears after
+intake and at the research stop. A correction there updates the brief before searching.
+At that stop `skip` continues to intent without searching. Model steps name the work in
+progress and local review actions stay quiet.
+
 ## Why
 
 - **Placeholders went in as answers.** Line 2 of that log holds intake's three answers as

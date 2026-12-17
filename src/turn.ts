@@ -17,6 +17,7 @@ type Of<K extends Entry['kind']> = Extract<Entry, { kind: K }>;
 export type Event =
   | Omit<Of<'asked'>, keyof Stamp>
   | Omit<Of<'answered'>, keyof Stamp>
+  | Omit<Of<'reframed'>, keyof Stamp>
   | Omit<Of<'classified'>, keyof Stamp>
   | Omit<Of<'researched'>, keyof Stamp>
   | Omit<Of<'done'>, keyof Stamp>
@@ -46,8 +47,12 @@ export type Next =
    */
   | {
       readonly kind: 'draft';
+      readonly quick?: boolean;
       readonly open: readonly OpenQuestion[];
       readonly previous: readonly string[] | null;
+      /** An older log holds just the previous chunks, current logs keep the full draft separately. */
+      readonly plan?: string;
+      readonly asides?: readonly string[];
       readonly corrections: readonly Correction[];
     }
   /** Play this chunk of the draft back and hear what's wrong or missing. */
@@ -60,9 +65,8 @@ export type Next =
   | { readonly kind: 'no-planner' };
 
 /** The latest draft, and how far its playback has got. */
-type Draft = {
-  readonly chunks: readonly string[];
-  /** The chunks to play back, by index, in order: only those whose text changed, after a redraft. */
+type Draft = Pick<Of<'drafted'>, 'chunks' | 'plan' | 'asides'> & {
+  /** The chunks to play back, by index, in order. */
   readonly play: readonly number[];
   /** How many passes and corrections it has heard. */
   readonly heard: number;
@@ -92,7 +96,7 @@ export type Session = {
   readonly phase: Phase;
 };
 
-/** The indices of `chunks` to play back: every one, or after a redraft only those that changed. */
+/** Current logs already hold the changes. Older ones need the original selection to replay their recorded passes. */
 const toPlay = (chunks: readonly string[], previous: readonly string[] | null): readonly number[] => {
   const all = chunks.map((_, index) => index);
   const changed = previous === null ? all : all.filter((index) => !previous.includes(chunks[index] ?? ''));
@@ -110,8 +114,9 @@ const advance = (phase: Phase, entry: Entry): Phase => {
     case 'done':
       return { ...phase, done: true, pending: [] };
     case 'drafted': {
-      const play = toPlay(entry.chunks, draft?.chunks ?? null);
-      return { ...phase, draft: { chunks: entry.chunks, play, heard: 0, corrections: [] } };
+      const play = toPlay(entry.chunks, entry.plan === undefined ? draft?.chunks ?? null : null);
+      const snapshot = entry.plan === undefined ? {} : { plan: entry.plan, asides: entry.asides ?? [] };
+      return { ...phase, draft: { chunks: entry.chunks, ...snapshot, play, heard: 0, corrections: [] } };
     }
     case 'passed':
       return draft === null ? phase : { ...phase, draft: { ...draft, heard: draft.heard + 1 } };
@@ -142,7 +147,13 @@ const playback = (draft: Draft, brief: Brief, pacing: Pacing): Next => {
   }
   return draft.corrections.length === 0
     ? { kind: 'accept' }
-    : { kind: 'draft', open: openOf(brief, pacing), previous: draft.chunks, corrections: draft.corrections };
+    : {
+        kind: 'draft',
+        open: openOf(brief, pacing),
+        previous: draft.chunks,
+        ...(draft.plan === undefined ? {} : { plan: draft.plan, asides: draft.asides ?? [] }),
+        corrections: draft.corrections,
+      };
 };
 
 /**
@@ -190,6 +201,7 @@ const WHEN: { readonly [K in Event['kind']]: readonly Next['kind'][] } = {
   asked: ['intake', 'ask'],
   answered: ['answer'],
   classified: ['classify'],
+  reframed: ['research'],
   researched: ['research'],
   done: ['answer', 'ask', 'research'],
   drafted: ['draft'],

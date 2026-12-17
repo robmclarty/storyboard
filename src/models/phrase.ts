@@ -32,6 +32,9 @@ the questions already asked.
 Write one question for each of the round's slots, in the order given. Two slots can share one
 question when a single question asks both naturally.
 
+- Prefer a concrete walkthrough for vague success, a counterexample for vague limits and
+  a trade-off between actual features for priorities. Reuse an answer across slots whenever
+  one choice settles both. Ask for a small example someone can recall, with no preamble.
 - Start from the bank's questions for the slot, and adapt the one that fits best to what the
   person has said: their project, their people, their words. Never ask for what the brief already
   holds, and never ask a question already asked.
@@ -57,9 +60,10 @@ question when a single question asks both naturally.
   the options, each a whole answer, with one option to leave it open, and recommend the side the
   brief leans to, or leaving it open when it leans nowhere. Never ask what has been decided: name
   the fork.
-- When a slot of the round has findings, research found them on the web, and its question is
-  about one of them: the one that would most change the plan. Say what was found, by its name,
-  and ask how it bears on the person's work. Give the finding's id in "findings". Never put its
+- Each research slot gets its own question about the strongest remaining finding, supplied
+  with its source. Name the finding and ask about the choice it could change. For a method,
+  explain the practical benefit or limitation in plain language and ask whether it is worth
+  trying in this project. Give the finding's id in "findings". Never put its
   URL in the question: storyboard adds the source itself. A question about a slot with no
   findings raises none.
 - A question asks one thing, in one sentence, with nothing before it.
@@ -114,6 +118,9 @@ const raisingProblem = (questions: readonly z.infer<ReturnType<typeof question>>
     }
     if (about.length > 0 && each.findings.length !== 1) {
       return `the question "${each.text}" asks about a slot with findings, and raises ${each.findings.length} of them, where it raises one`;
+    }
+    if (new Set(about.map((finding) => finding.slot)).size > 1) {
+      return `the question "${each.text}" combines findings from different slots`;
     }
   }
   return undefined;

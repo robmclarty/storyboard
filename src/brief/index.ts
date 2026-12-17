@@ -6,3 +6,4 @@ export type { Read } from './read.js';
 export { renderBrief } from './render.js';
 export { readSlot } from './slot.js';
 export type { Slot, SlotRow } from './slot.js';
+export { lastSaved, measures, snapshot } from './progress.js';

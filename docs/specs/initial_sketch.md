@@ -366,10 +366,10 @@ of the pilot repos.
   whether the work is a new idea in it or the project as it stands. The reading gives the Map, the
   Scenarios and the `held-by:` candidates, and the interview asks for what only the person knows
   ([Two starting points](#two-starting-points)).
-- Where does a part's plan live when the part isn't a folder, such as a concern that cuts across
-  modules?
-- How does an item drawn from a log keep its trace back to the entry without spending the plan's
-  word budget?
+- *Resolved by the owner, 2026-12-16.* A concern that spans folders gets a plan in
+  `docs/plans/<concern>/keyframes.md`. See [plans for parts](parts.md).
+- *Resolved by the owner, 2026-12-16.* Keep item IDs and their source records in a table
+  inside the session folder. This leaves the plan's word budget available for the plan.
 - Does the design lens belong in the first version, or after intent and behavior prove out?
 - Which front end comes first: a Claude Code skill (fastest, with the richest previews) or ACP in
   Zed (local models, and Rob's own harness)?

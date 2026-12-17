@@ -23,8 +23,7 @@ words put it, and only once. Everything here holds only what the person said or 
 - **Questions**: a real question that still needs an answer, one the person holds, with the lean
   at the end of its own text: "How should two edits to the same line merge? Lean: keep both." The
   lean is what the person's answer gave to that question, and a Question whose answer gave none
-  has no lean. Every slot still open at the draft is one, whichever section it would have landed
-  in. It asks only for what the slot still lacks, and says what's already known where that makes
+  has no lean. Only ask about a choice the person left unsettled. It asks only for what the slot still lacks, and says what's already known where that makes
   it clearer: "It's worth up to a day; what gives first when that runs short?"
 - **Ideas**: a statement for later, not a promise: "A read-only link to one note." Only what the
   person raised.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { cutPlayback, emitKeyframes, type Draft } from '../index.js';
+import { cutChanges, cutPlayback, emitKeyframes, type Draft } from '../index.js';
 
 const ENDING = "What's wrong or missing?";
 
@@ -87,5 +87,45 @@ describe('cutPlayback', () => {
 
   test('the same text always cuts the same way', () => {
     expect(cutPlayback(TEXT)).toEqual(CHUNKS);
+  });
+});
+
+describe('cutChanges', () => {
+  const local = { section: 'constraints', slug: 'local', text: 'Never send a note off this device.', because: null, heldBy: [{ kind: 'review' }] } as const;
+  const safe = { section: 'constraints', slug: 'safe', text: 'Always ask before deleting.', because: null } as const;
+  const base = { name: 'inkwell', intent: 'Taking notes.\n\nFor a writer.\n\nOne week.', items: [local, safe], open: [] };
+
+  test('shows every vanished section, even alongside a separate edit, with its previous reasons or pointers', () => {
+    const changes = cutChanges(emit(base), emit({ ...base, intent: base.intent.replace('writer', 'novelist'), items: [] }));
+    expect(changes).toEqual([
+      `## Intent\n\n- **Before** For a writer.\n- **Now** For a novelist.\n\n${ENDING}`,
+      `## Constraints\n\n- **Removed** **C1 (local)**: ${local.text}\n  - held-by: review\n- **Removed** **C2 (safe)**: ${safe.text}\n\n${ENDING}`,
+    ]);
+  });
+
+  test('keeps unchanged clauses out of the review and distinguishes a renumbered item from a missing one', () => {
+    const changes = cutChanges(emit(base), emit({ ...base, items: [safe] }));
+    expect(changes).toHaveLength(1);
+    expect(changes[0]).toContain(`- **Removed** **C1 (local)**: ${local.text}`);
+    expect(changes[0]).toContain('- **C2 (safe)** is now C1.');
+    expect(changes[0]).not.toContain(safe.text);
+    expect(cutChanges(emit(base), emit(base))).toEqual([]);
+  });
+
+  test('an insertion in prose or an itemized section appears once, even before existing content', () => {
+    const less = emit({ ...base, intent: 'Taking notes.\n\nOne week.', items: [] });
+    const changes = cutChanges(less, emit(base));
+    expect(changes[0]).toEqual(`## Intent\n\n- **Added** For a writer.\n\n${ENDING}`);
+    expect(changes[1]).toContain('- **Added** **C1 (local)**');
+    expect(changes[1]).toContain('- **Added** **C2 (safe)**');
+    expect(cutChanges(emit(base), less)[0]).toContain('- **Removed** For a writer.');
+  });
+
+  test('a long section can disappear over several chunks without dropping a reason or exceeding the cap', () => {
+    const changed = cutChanges(TEXT, emit({ ...LONG, items: LONG.items.filter((item) => item.section !== 'decisions') }));
+    expect(changed.length).toBeGreaterThan(1);
+    expect(changed.every((part) => part.startsWith('## Decisions') && part.endsWith(ENDING) && part.split('\n').length <= 30)).toBe(true);
+    expect(changed.join('\n').match(/- \*\*Removed\*\*/g)).toHaveLength(25);
+    expect(changed.join('\n').match(/- because:/g)).toHaveLength(25);
   });
 });

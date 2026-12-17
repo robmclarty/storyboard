@@ -93,6 +93,11 @@ recommends as the bank does. [The lens README](../README.md) gives the form each
 
 ## No-gos
 
+- **no-gos-counterexample**: If someone built what you described and you hated it, what went wrong?
+  - kind: open
+  - slots: no-gos
+  - recommended: It interrupted the task it was supposed to help with.
+
 - **no-gos-worst**: Which would be the worst thing it could do?
   - kind: menu
   - slots: no-gos
@@ -110,6 +115,11 @@ recommends as the bank does. [The lens README](../README.md) gives the form each
   - recommended: Never, whoever asks
 
 ## What done looks like
+
+- **done-walkthrough**: In the first 30 seconds of using it, what does someone do and see?
+  - kind: open
+  - slots: done
+  - recommended: They finish the main task once without help and can see the result.
 
 - **done-sign**: What's the first sign it works?
   - kind: menu

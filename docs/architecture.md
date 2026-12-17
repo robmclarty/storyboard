@@ -42,7 +42,7 @@ flowchart LR
   ACP, or from the Claude Code skill, and a session started in one can carry on in another.
 - **Only the main loop asks.** Subagents keep three jobs: reading a repo into a summary,
   rendering design tiles, and sampling competing drafts.
-- **Local first.** The local model classifies intake and samples drafts; the frontier model asks
+- **Local first.** The local model classifies intake and the frontier model asks
   and drafts. No telemetry.
 
 ## The rings
@@ -61,6 +61,8 @@ flowchart TD
     intake
     lens
     research
+    review
+    parts
     draft
     flow
   end
@@ -87,28 +89,30 @@ A ring may import any ring below it. An edge imports only the core, never anothe
 
 | Module | Ring | Owns | Build step |
 | --- | --- | --- | --- |
-| `brief` | core | The record: each lens's slots as typed slots, the answers log's entries, their replay into the slot board (Clear, Partial, Missing), and `brief.md` rendered from it. Research's findings are one entry, each with its source; a slot research fills joins the board only once a finding bears on it, and a question raises each finding once. Whether an answer to a question says nothing: it has no letter and no digit, in any script. The log still reads one, so an old session replays | 1 |
+| `brief` | core | The replayable record, question and answer validation, typed slots, Clear / Partial / Missing status, ranked findings and research notes, a compact working brief, the full `brief.md` and session measures. An empty rating history means the person gave no rating. | 1 |
 | `scheduler` | core | The next lens and its questions. A lens after the first waits until every slot of the lenses before it has been asked about once and their impact-3 slots are Clear, or they're at their cap; among the slots worth asking about, one never asked about outranks one asked before, then impact × uncertainty orders them, a never-asked slot scoring as Missing; the caps, four a round and six a lens with intake's three uncounted, and the wait's threshold, all arguments; a slot research fills is worth asking about only while a finding about it is still to be raised; the stopping rule | 1 |
-| `turn` | core | One step: the session and one event go in; the log entry it adds, the brief after it and what comes next come out, from intake to accepted. Research comes due once, when the scheduler moves past the lenses before the one research fills, unless the person has said done | 1, 2 |
-| `emit` | core | The emitters: `keyframes.md` from a draft's Intent and items, in keyframes' usual form and section order, so far, with a `held-by:` line of pointers (`review`, a file, or text in a file) on a Constraint or a Scenario and a `paths:` line on a Map part, each pointer or path marked `(new)` when the draft says it's planned, and either one refused on any other section, empty, or with an absolute or `..` path; then `spec.md`, design tokens and tiles, `architecture.md`; the Constraints of a draft that nothing holds, each by the ID and slug it's written under; drafts cut into playback chunks of one section and 30 lines at most | 2, 4–6 |
-| `adapters` | core | Templates over the brief for volley, plumbbob, runciter and ridgeline. Not model calls | 4 |
-| `place` | core | For an existing project, each item's placement (core, part or log) and a reason; the plan's budgets | 3 |
-| `models` | edge | The only door to a model: one fascicle engine, Ollama on the native transport for the local model, and for the frontier one the provider `STORYBOARD_FRONTIER_PROVIDER` chooses: the claude CLI on the person's login by default, run with no tools, no MCP servers and no settings files so it can only answer, or Anthropic's or OpenRouter's API on the native transport with its own key. Five calls, each a `model_step` with its own system prompt and zod schema: `classify` (local: intake's answers into the work's kind and size), `interpret` (answers into slot updates, each with its status, an answer the question offered judged against the slot's Clear line like any other), `phrase` (the scheduler's slots and their bank questions into one to four questions, their options and recommended answers written for this work from what the brief holds and the bank's kept word for word only where the brief says nothing that bears on them, no option of a menu an answer its slot's Clear line calls Partial, one raising each finding still to be raised about a slot research fills), `research` (the frame into findings on the web, five at most, each with its URL and the slot it bears on; on the claude CLI alone so far, and the only call given tools there, its `WebSearch` and `WebFetch` and nothing that reads a file) and `draft` (the brief, the rubric and any findings or corrections into the Intent and items, the Intent carrying what makes the work this thing from whichever slot holds it and the appetite whenever that slot holds something, a Scenario lifted from each statement of done where something checkable holds, someone doing something and then a thing a person could watch happen or a test could assert, and never from a feeling, a constraint or a scenario whose answer named its test and file held by it, or by review, and for each open slot the interview asked about, given its Clear line, what it holds and the questions asked about it with what each recommended, at most one open question, asking only for what the slot still lacks, naming the asked question its lean comes from, or none, with what the slot already holds drafted where it lands; how the work differs from a thing research found goes in the Intent's what it isn't, naming the thing and no source, and only an idea or a question drafted from a finding ends with its source). A reply that fails its schema is refused, never guessed at | 2 |
-| `store` | edge | The only writer: `.storyboard/<slug>/` during the interview, and the accepted files after it | 1, 2 |
-| `repo` | edge | Reads a project, its docs, its decisions and the shape of its code, into a summary with sources | 3 |
+| `turn` | core | A pure step over a log. The intake entry remembers quick mode and selected sources. A correction at the research break is a `reframed` entry. Review tracks both complete draft text and the chunks the person saw. Legacy chunks retain their original replay rules. | 1, 2 |
+| `emit` | core | Renders Keyframes sections, IDs, slugs, planned file pointers and source rows. Cuts sections into at most 30 lines and compares successive plans by paragraph or item slug, including removals and ID changes. | 2, 4–6 |
+| `adapters` | core | Renders the local behavior spec and identifies gaps using the accepted plan and the behavior bank. Other builder templates are planned. | 4 |
+| `place` | core | Maps explicit records to core, part, history or omitted with evidence. Resolves selected source labels and adapts intake to a discrepancy or missing rationale. | 3 |
+| `models` | edge | The only door to a model: one fascicle engine, Ollama on the native transport for the local model, and for the frontier one the provider `STORYBOARD_FRONTIER_PROVIDER` chooses: the claude CLI on the person's login by default, run with no tools, no MCP servers and no settings files so it can only answer, or Anthropic's or OpenRouter's API on the native transport with its own key. Five calls, each a `model_step` with its own system prompt and zod schema: `classify` (local: intake's answers into the work's kind and size), `interpret` (answers into slot updates, each with its status, an answer the question offered judged against the slot's Clear line like any other), `phrase` (the scheduler's slots and their bank questions into one to four questions, their options and recommended answers written for this work from what the brief holds and the bank's kept word for word only where the brief says nothing that bears on them, no option of a menu an answer its slot's Clear line calls Partial, one raising each finding still to be raised about a slot research fills), `research` (the frame into findings on the web, five at most, each with a source, priority and slot; on the claude CLI alone so far, and the only call given tools there, its `WebSearch` and `WebFetch` and nothing that reads a file) and `draft` (the brief, the rubric and any findings or corrections into the Intent and items, optional source IDs for confirmed records, the Intent carrying what makes the work this thing from whichever slot holds it and the appetite whenever that slot holds something, a Scenario lifted from each statement of done where something checkable holds, someone doing something and then a thing a person could watch happen or a test could assert, and never from a feeling, a constraint or a scenario whose answer named its test and file held by it, or by review, and for each open slot the interview asked about, given its Clear line, what it holds and the questions asked about it with what each recommended, at most one open question, asking only for what the slot still lacks, naming the asked question its lean comes from, or none, with what the slot already holds drafted where it lands; how the work differs from a thing research found goes in the Intent's what it isn't, naming the thing and no source, and only an idea or a question drafted from a finding ends with its source). A reply that fails its schema is refused, never guessed at | 2 |
+| `store` | edge | Only file writer. Session logs, pending answers, optional feedback, working brief, source tables and previews. Publishes approved files exclusively, checking reviewed bytes for current plans. | 1, 2 |
+| `repo` | edge | Read-only local inventory of common project folders, docs, tests, rule IDs and package scripts. Reads up to 128 folders, four levels deep, up to 512 entries per folder and 128 selected files up to 256 KiB each. The survey shows up to 256 explicit records, seven components and twelve possible checks. | 3 |
 | `keyframes` | edge | The only subprocess: `keyframes check --strict --json` on each staged plan, run from storyboard's own dependency, giving the exit code, the counts and the findings, or no verdict. It also gives keyframes' agent snippet, imported from the package's `dist/init/snippet.js` | 2 |
 | `intake` | wiring | The first lens's three open questions, then their answers sent to the local model for the work's kind and size, which decide the lenses and the ceremony. So far only a tiny size changes what happens: it ends the session with no planner | 2 |
 | `lens` | wiring | Loads a lens from [`lenses/`](../lenses/README.md): its slots, what makes each one Clear, its question bank and its drafting rubric, and whether research fills it, refusing a lens that doesn't read with its file and line | 2 |
-| `research` | wiring | Research before the draft ([its spec](specs/research_lenses.md)): each lens of research through `models`, in parallel, so far the competitive lens alone, its findings given ids and made one `researched` entry, with a note for a lens that found nothing or couldn't run. A lens that fails never stops the interview | after 2 |
-| `draft` | wiring | Drafts every artifact from the brief: so far `keyframes.md`, drafted through `models`, emitted, staged and checked, sent back once with what the check found when it fails, and cut into playback chunks with whatever still fails as a chunk of its own. After that, a chunk lists each drafted Constraint with no `held-by:`, by its ID and slug, and asks which test could hold it, what the test would be called and where it would live, or whether a person checks it; a reply is a correction like any other, and since the chunk's text is only the list, it plays again after a redraft only when the list changed. It offers the model only the open slots a question asked about, puts beside each open question what the question it names recommended, word for word, or no lean, and names the open slots no question asked about in a last chunk, "What the interview didn't reach". It marks every file a draft points at `(new)`, since the draft reads nothing of the project and its check runs in the session folder, where nothing resolves. On accept it checks the staged draft again and copies it only when it's clean. Later, it samples competing drafts to find what to ask | 2, 7 |
-| `flow` | wiring | One `storyboard turn` call: it loads the session, takes what the person said (answers, read into slot updates through `interpret`, or a reply to a chunk of the draft, which passes it when blank and otherwise is a correction read the same way), refusing a round in which an answer to a question says nothing, such as "…", before any of it reaches a model or the log, so the same questions still wait, then carries out what a model can (intake's questions, the classification, research, the next round phrased, the draft) until it's the person's turn. Research takes minutes, so a call that reaches it stops and says so, and the next call runs it. A question that raises a finding carries its source after its text. Each entry is appended as the core takes it, and `brief.md` is rendered at the end. An accept writes `keyframes.md` only when the playback ended with nothing corrected and the check is clean, and its result carries keyframes' agent snippet. A call is a straight line, so it awaits each step rather than composing fascicle's primitives, and a session spans calls through its files, not fascicle's `suspend` | 2 |
-| `cli` | shell | The `storyboard` command, which the bin runs: `storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]`. With no terminal, or under `--json`, `--accept` or `--no-input`, it runs one turn of the interview, its answers on stdin as JSON keyed by id, and prints what comes next as text or JSON; on accept, the plan's path, a line saying to paste the agent snippet into the file the agents read, such as `AGENTS.md`, and the snippet, which `--json` carries as `snippet`. At a terminal, which is when the bin gives it a line reader as `ask`, it loops: a turn, what it shows asked through `prompt`, and the reply sent with the next turn, each pass one call of the flow, until the draft is accepted, no planner is needed, a turn can't go on or the person stops, with one plain line before each turn saying what it's doing, since a model can take minutes, which no other path prints; `--done` goes with the first turn only. It reads the model settings from the environment, only those the chosen provider needs, and takes the models as an argument, which the bin gives as the real ones, opened once a call and let go once | now, 2 |
-| `prompt` | shell | The interactive turn's asking ([its spec](specs/interactive_turn.md)): given what a turn shows, a way to ask for a line and a way to print, it asks the person and gives the answers keyed by id, or that they accepted, skipped the research or stopped. A round's questions one at a time; on a menu a number in range is that option, Enter the recommended one and any other text their own words; on an open question an empty line shows the recommendation and a second takes it; where nothing is recommended, as at intake, an empty line asks again; a typed answer to a question that says nothing, by the brief's test, is asked again with a note, since the flow would refuse it; Enter passes a chunk; only `y` or `yes` accepts. An answer taken by Enter or by number is the recommendation's or the option's text, word for word. A line ending in `\` carries on to the next. It imports no Node API | after 2 |
+| `research` | wiring | Competitive search and opt-in academic methods on the Claude CLI. One ranked findings entry includes notes for failures, skips and empty results. Only the highest remaining candidate per selected slot goes to phrasing. See [research](specs/research_lenses.md). | after 2 |
+| `draft` | wiring | Drafts, stages and checks `keyframes.md`. Retries one failing check with its findings. Stores the plan separately from review prompts. A quick plan of up to 22 lines appears together. Review includes changes in either direction, unresolved check findings, selected source links, unlinked constraints and skipped topics. Checks again before publishing, verifying the staged file against the reviewed text. | 2, 7 |
+| `review` | wiring | Records optional local ratings and provides read-only session status. Runs the separate behavior pass using answers from the person and a saved spec preview. | 4 |
+| `parts` | wiring | Selects standing rules for [a part](specs/parts.md), checks its staged plan, verifies the unchanged root and compares the preview and its sources before publishing. | 3 |
+| `flow` | wiring | Loads sessions without advancing them, merges pending replies when a round is submitted, calls the model steps and appends the events. The research stop shows the working brief, accepts edits and separates skipping the search from drafting. Only the interactive shell supplies a progress callback. A quick session goes from intake and classification to review. Acceptance gives the agent snippet. | 2 |
+| `cli` | shell | Parses commands, settings and stdin. Connects terminal prompts or JSON to the same flow, prints progress only at the terminal, handles inline ratings, and exposes local inspect, status, rate, part and spec commands. | now, 2 |
+| `prompt` | shell | Reads one terminal answer at a time. An open suggestion appears only on request. A menu accepts an option number, words or Enter for the recommended choice. Saves each complete answer through an injected callback. Supports pause, early draft and checkpoint corrections. Only an explicit yes accepts. | after 2 |
 | `acp` | shell | The ACP server for Zed, over fascicle's | after the CLI |
 | `index` | shell | The package's public surface | now |
 
 Build steps are the sketch's [build order](specs/initial_sketch.md#build-order-when-its-time).
-Only `cli`, `prompt`, `index`, `brief`, `scheduler`, `turn`, `emit`, `keyframes`, `store`, `lens`, `models`, `intake`, `research`, `draft` and `flow` exist so far; every other module is created by the step that needs it.
+The ACP server and the remaining builder adapters are planned.
 
 ### What each ring may do
 
@@ -159,51 +163,36 @@ than working around a rule.
 
 ## Front ends
 
-Both stay thin, and neither holds state of its own. There are two: the CLI and the Claude Code
-plugin.
+The CLI in `bin/storyboard.js` runs `src/cli.ts`. The [CLI guide](../README.md#running-an-interview)
+describes the arguments. With stdin and stdout attached to a terminal the shell loops. The
+flags `--json`, `--accept` and `--no-input` select one turn. An accept refused by the plan check
+or an existing file exits 1. Other errors exit 2. A normal turn or pause exits 0.
 
-- **The CLI** is `bin/storyboard.js`, which runs `src/cli.ts`. That returns an exit code and
-  never exits the process itself: 0 for a turn that ran, 1 for an accept the check refused, and 2
-  for a usage problem, a missing setting or a turn that can't go on. With stdin or stdout piped,
-  or under `--json`, `--accept` or `--no-input`, each `storyboard turn` is one turn, so both
-  front ends drive the same command and a session moves between them by its files alone. The ACP
-  server for Zed will be `src/acp.ts`, over fascicle's.
-- **At a terminal, the CLI asks.** When stdin and stdout are both a terminal, the bin opens a
-  line reader and hands it to the CLI, and `storyboard turn` asks what each turn shows through
-  `src/prompt.ts`, turn after turn in the one process, until the draft is accepted, a turn can't
-  go on or the person stops. This is the CLI's own text mode grown, not a third front end: each
-  pass of the loop is the same one turn of the flow, with the same answers by id, so the log
-  reads the same however it was driven. Stopping at a prompt exits 0, or 1 when the prompt
-  followed a refused accept, and loses only the replies typed for the round in hand.
-- **The Claude Code plugin** is `.claude-plugin/plugin.json` and
-  [`skills/storyboard/`](../skills/storyboard/SKILL.md). The skill runs `storyboard turn
-  --json` for each turn and asks what it shows: `AskUserQuestion` for the menus, plain chat for
-  intake's open questions, every question word for word and every answer sent back the same way.
-  Design questions will carry previews. Its table of the JSON's kinds is pinned by
-  `test/contract/turn-json.test.ts`, which drives real turns and holds each object to it. It
-  ships in the same npm package, as plumbbob's does.
+The [Claude Code skill](../skills/storyboard/SKILL.md) asks what `storyboard turn --json`
+shows. [The contract test](../test/contract/turn-json.test.ts) pins the object types. A session
+can move between clients. A completed answer in a partial terminal round stays local until
+the round is submitted. A JSON submission can override a saved answer by ID.
 
 ## On disk
 
-In the project being planned, during the interview:
+All working files are in `.storyboard/<slug>/` in the project.
 
-```text
-.storyboard/<slug>/
-  answers.jsonl  one JSON line per event of the core: what was asked, the answers word for word,
-                 the slot updates read from them, what research found, and the draft's playback; appended, never
-                 rewritten. Each line carries `call`, the number of the `storyboard turn` call
-                 that wrote it, counting from 1, so the lines group into one exchange per call
-  brief.md       every slot, its status and its value, rendered from the log every turn and never
-                 read back
-  draft/
-    keyframes.md the latest draft, staged here because `keyframes check` reads a folder; each
-                 draft is written over the one before
-```
+| File | Contents |
+| --- | --- |
+| `answers.jsonl` | Append-only session events grouped by call. Current draft events include full text and the actual review chunks. |
+| `brief.md` | Regenerated from the log. Includes evidence, gaps and research outcomes. |
+| `pending.json` | Complete answers in the waiting terminal round. Used only for matching question IDs. |
+| `feedback.jsonl` | Optional annoyance ratings with time, stage, round, lens if applicable and optional note. Never given to models. |
+| `sources.md` | The local survey, followed by a mapping for selected records. |
+| `draft/keyframes.md` | Latest staged root plan. |
+| `behavior.json`, `spec.md` | Local behavior answers and spec preview. |
+| `parts/<concern>/` | Reviewed part preview and source table. |
 
-On acceptance, the emitted files go where their readers expect them: `keyframes.md` at the root,
-`spec.md`, `design/` and `architecture.md`, plus whatever the chosen adapters need. Nothing is
-written until the person accepts, and accepting never writes over a file that's already there:
-`keyframes.md` is copied from the staged draft, and refused if the project has one.
+Root acceptance publishes `keyframes.md`. Separate approvals publish `spec.md` and each
+part plan, beside its component or under `docs/plans/<concern>/` for a shared concern.
+Existing files and decision histories stay in place. Stage checks use Keyframes in strict
+mode. A draft's named test files are still marked planned. A survey alone cannot verify
+which test enforces each statement.
 
 ## In this repo
 

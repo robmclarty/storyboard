@@ -105,7 +105,7 @@ describe("an interview from intake through the frame's follow-up, research, and 
   });
 
   test('once the frame is Clear, the call stops to say research is coming, and the next call runs it', () => {
-    expect(shown[2]).toEqual({ kind: 'research', message: RESEARCHING });
+    expect(shown[2]).toEqual({ kind: 'research', message: expect.stringContaining(RESEARCHING) });
     expect(models.calls.research).toHaveLength(1);
     expect(models.calls.research[0]?.focus).toBe('competitive');
     expect(models.calls.research[0]?.targets).toEqual([{ id: 'rivals', holds: "What already does this, and how the person's idea differs from it" }]);
@@ -131,7 +131,7 @@ describe("an interview from intake through the frame's follow-up, research, and 
     const first = models.calls.interpret[0];
     expect(first?.slots.map((slot) => slot.id)).toEqual(slots.filter((slot) => slot.found !== true).map((slot) => slot.id));
     expect(first?.slots.every((slot) => slot.clear !== '')).toBe(true);
-    const menu = models.calls.interpret[2]?.said.find((said) => said.about.includes('principles'));
+    const menu = models.calls.interpret[2]?.said.find((said) => said.about.includes('decisions'));
     expect(menu?.asked).toContain('Options: ');
     expect(menu?.asked).toContain('Recommended: ');
   });

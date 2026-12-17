@@ -31,7 +31,9 @@ export type Brief = {
   readonly size: Size | null;
   /** What research found, in the order it found it. */
   readonly findings: readonly FindingState[];
-  /** Whether research has run, finding something or not. */
+  /** How research went, including any failure or explicit skip. */
+  readonly researchNotes: readonly string[];
+  /** Whether research has run or been skipped. */
   readonly researched: boolean;
 };
 
@@ -43,6 +45,7 @@ type Replaying = {
   work: Work | null;
   size: Size | null;
   researched: boolean;
+  researchNotes: readonly string[];
 };
 
 /** Why an entry can't be replayed onto the brief so far, or undefined when it can. */
@@ -61,6 +64,7 @@ const problemWith = (brief: Replaying, entry: Entry): string | undefined => {
         ? updates(entry.updates)
         : `an answer is to the question "${unasked.question}", which was never asked`;
     }
+    case 'reframed':
     case 'corrected':
       return updates(entry.updates);
     case 'researched':
@@ -147,6 +151,7 @@ const apply = (brief: Replaying, entry: Entry): void => {
       ask(brief, entry.questions);
       break;
     case 'answered':
+    case 'reframed':
     case 'corrected':
       update(brief, entry.updates);
       break;
@@ -156,6 +161,7 @@ const apply = (brief: Replaying, entry: Entry): void => {
       break;
     case 'researched':
       brief.researched = true;
+      brief.researchNotes = entry.notes;
       for (const finding of entry.findings) {
         brief.findings.set(finding.id, { finding, raised: false });
       }
@@ -191,6 +197,7 @@ export const replay = (slots: readonly Slot[], entries: readonly Entry[]): Read<
     work: null,
     size: null,
     researched: false,
+    researchNotes: [],
   };
   for (const [index, entry] of entries.entries()) {
     const problem = problemWith(brief, entry);
@@ -208,6 +215,7 @@ export const replay = (slots: readonly Slot[], entries: readonly Entry[]): Read<
       size: brief.size,
       findings: [...brief.findings.values()].map(({ finding, raised }) => ({ ...finding, raised })),
       researched: brief.researched,
+      researchNotes: brief.researchNotes,
     },
   };
 };

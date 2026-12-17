@@ -227,7 +227,7 @@ describe('storyboard turn at a terminal', () => {
     expect([code, stderr]).toEqual([0, '']);
     expect(person.prompts).toEqual(['Your answer: ']);
     expect(stdout).toBe(
-      "Thinking…\n\nFrame, question 1 of 3 (intake-1):\nWhat is it, and who's it for?\nStopped, with nothing sent for this round. Run storyboard turn to pick it up here.\n",
+      "Answers save as you go. /pause to stop · /draft for a plan · /rate for feedback\n\nFrame, question 1 of 3 (intake-1):\nWhat is it, and who's it for?\nPaused. Resume with storyboard turn\n",
     );
     expect(stdout).not.toContain('on stdin');
     expect(disposed).toBe(1);

@@ -16,13 +16,28 @@ const FINDING = { slot: 'rivals', text: 'Obsidian keeps notes as local Markdown 
 
 describe('research', () => {
   test('reaches the frontier model on the claude CLI with the web tools alone, and gives the findings', async () => {
-    const { models, seen } = stubModels('research', { findings: [FINDING] }, 'claude-cli');
+    const { models, seen } = stubModels('research', { findings: [{ ...FINDING, impact: 'scope' }] }, 'claude-cli');
     expect(valueOf(await models.research(INPUT))).toEqual([FINDING]);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ provider: 'claude_cli', model: FRONTIER });
     expect(seen[0]?.provider_options).toEqual({
       claude_cli: { allowed_tools: ['WebSearch', 'WebFetch'], extra_args: ['--strict-mcp-config', '--tools', 'WebSearch,WebFetch'] },
     });
+  });
+
+  test('orders findings by what they could change, keeping the closest fit first within each group', async () => {
+    const findings = ['detail', 'scope', 'approach', 'scope'].map((impact, index) => ({ ...FINDING, impact, text: `Finding ${index}` }));
+    const { models, seen } = stubModels('research', { findings }, 'claude-cli');
+    expect(valueOf(await models.research(INPUT)).map((finding) => finding.text)).toEqual(['Finding 1', 'Finding 3', 'Finding 2', 'Finding 0']);
+    expect(seen[0]?.system).toContain('Popularity alone carries no weight.');
+  });
+
+  test('asks the academic lens for applicable methods and their limitations, citing primary sources', async () => {
+    const { models, seen } = stubModels('research', { findings: [] }, 'claude-cli');
+    valueOf(await models.research({ ...INPUT, focus: 'academic', targets: [{ id: 'methods', holds: 'Methods to try' }] }));
+    expect(seen[0]?.prompt).toContain('primary research papers');
+    expect(seen[0]?.prompt).toContain('where the evidence might not apply');
+    expect(seen[0]?.prompt).toContain('"id": "methods"');
   });
 
   test('gives the model what to look for, what the person said, and the slots a finding may bear on', async () => {
@@ -45,9 +60,10 @@ describe('research', () => {
   });
 
   test.each([
-    ['a finding with no web address', [{ ...FINDING, source: 'obsidian.md' }], 'a source is a web address'],
-    ['a finding about a slot research may not fill', [{ ...FINDING, slot: 'problem' }], 'findings.0.slot'],
-    ['six findings', Array.from({ length: 6 }, () => FINDING), 'findings'],
+    ['a finding with no web address', [{ ...FINDING, impact: 'scope', source: 'obsidian.md' }], 'a source is a web address'],
+    ['a finding about a slot research may not fill', [{ ...FINDING, impact: 'scope', slot: 'problem' }], 'findings.0.slot'],
+    ['an unknown impact', [{ ...FINDING, impact: 'popularity' }], 'findings.0.impact'],
+    ['six findings', Array.from({ length: 6 }, () => ({ ...FINDING, impact: 'scope' })), 'findings'],
   ])('refuses %s', async (_, findings, said) => {
     const { models } = stubModels('research', { findings }, 'claude-cli');
     const problem = problemOf(await models.research(INPUT));

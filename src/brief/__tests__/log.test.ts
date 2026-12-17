@@ -74,6 +74,13 @@ describe('saysNothing', () => {
 });
 
 describe('writeEntry and readLog', () => {
+  test('a redraft preserves the complete plan separately from the changes and prompts', () => {
+    const draft: Entry = { kind: 'drafted', call: 10, at: AT, chunks: ['Removed C1.'], plan: '# notes\n\n## Intent\n\nKeep notes.\n', asides: ['Who holds C2?'] };
+    expect(readLog(line(draft))).toEqual({ ok: true, value: [draft] });
+    expect(refusal(JSON.stringify({ ...draft, plan: '' }))?.problem).toContain('"plan"');
+    expect(refusal(JSON.stringify({ ...draft, asides: null }))?.problem).toContain('"asides"');
+  });
+
   test('the session holds an entry of every kind', () => {
     expect(new Set(EVERY.map((entry) => entry.kind))).toEqual(
       new Set(['asked', 'answered', 'classified', 'researched', 'done', 'drafted', 'passed', 'corrected', 'accepted']),
