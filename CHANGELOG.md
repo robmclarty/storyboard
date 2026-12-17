@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.3.0 — 2026-12-16
+
+Start with three answers, see what storyboard understood and review a first draft. You can pause between questions, return later or keep exploring decisions in a longer interview.
+
+### Added
+
+- `storyboard turn` now runs the interview interactively at a terminal. Each complete answer is saved as you go. Use `/pause` to stop and run the same command to resume.
+- `storyboard turn --quick` goes from intake to a draft without web research. During a longer interview, `/draft` uses what you've answered so far.
+- `storyboard status` shows your last saved answer and what comes next. Use `/rate` or `storyboard rate` to record annoyance from 1 to 5. Ratings stay local and separate from model input. `status --json` includes ratings, question counts, corrections and elapsed time.
+- The Claude CLI can search for alternatives after you review the working brief. You can correct the brief or skip the search and continue the interview. Set `STORYBOARD_METHODS=1` to include academic methods.
+- `storyboard inspect` surveys an existing project locally. Start with `turn --existing` and select documented rules with `--from`. Source tables in the session folder trace plan items back to those rules.
+- After accepting a root plan, use `storyboard part` to preview a plan beside a component or under `docs/plans/<concern>/`. Use `storyboard spec` to turn accepted scenarios into a behavior spec. Each requires its own `--accept` to publish.
+
+### Changed
+
+- Interview questions draw on concrete examples, counterexamples and trade-offs. Each topic gets the strongest relevant research finding still to discuss. The brief records skipped, empty and failed searches.
+- Quick mode presents short plans in a single review. Later reviews highlight additions, edits, removals and renumbering. Acceptance checks that the staged plan still matches the reviewed text.
+- For a single turn at a terminal, use `--no-input` or `--json`. Piped input still works as before. Older sessions without saved plan text need a new interview to produce a part or spec.
+
+### Fixed
+
+- Answers containing only punctuation no longer advance the interview. Failed interpretation can be retried without retyping saved terminal answers.
+- Drafts keep the time budget in the intent, ask about missing checks for constraints and track which scenarios a correction names.
+
+### Internal
+
+- The [interview benchmark](docs/research/benchmark.md) checks two scripted interviews for missing facts, unsupported claims and time to first draft. It also describes how to measure annoyance with real users.
+
 ## v0.2.0 — 2026-11-02
 
 The first release. storyboard interviews a person broad to narrow and drafts a `keyframes.md` they correct before it's written.
