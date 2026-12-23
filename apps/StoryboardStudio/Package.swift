@@ -4,7 +4,8 @@ import PackageDescription
 // Storyboard Studio, the native Mac client for the planner in this repository.
 //
 // The targets run from pure to visible, and each depends only on the ones it names:
-// StudioCore decides, StudioEngine runs the planner's CLI, and StudioVoice listens and speaks.
+// StudioCore decides, StudioEngine runs the planner's CLI, StudioVoice listens and speaks,
+// and StudioArt draws.
 let package = Package(
     name: "StoryboardStudio",
     platforms: [.macOS(.v26)],
@@ -12,9 +13,12 @@ let package = Package(
         .target(name: "StudioCore"),
         .target(name: "StudioEngine", dependencies: ["StudioCore"]),
         .target(name: "StudioVoice", dependencies: ["StudioCore"]),
+        // Drawn up to 120 times a second, so it's optimized in a debug build too, and its tests measure what ships.
+        .target(name: "StudioArt", dependencies: ["StudioCore"], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         .target(name: "StudioFixtures", dependencies: ["StudioEngine"], path: "Tests/Support", exclude: ["fake-planner", "fake-ollama"]),
         .testTarget(name: "StudioCoreTests", dependencies: ["StudioCore"]),
         .testTarget(name: "StudioEngineTests", dependencies: ["StudioEngine", "StudioFixtures"]),
         .testTarget(name: "StudioVoiceTests", dependencies: ["StudioVoice"]),
+        .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
     ]
 )
