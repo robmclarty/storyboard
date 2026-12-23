@@ -23,6 +23,8 @@ public struct Story: Equatable, Sendable {
 
     public let role: Role
     public let heading: Heading
+    /// Whether its question has an answer. Without one there are no barriers, and an answer can also say there are none.
+    public let isAnswered: Bool
     public let setting: Vocabulary.Setting
     public let figure: Figure
     /// The one object the three scenes share, or nil when the answers don't name one.
@@ -37,7 +39,7 @@ public struct Story: Equatable, Sendable {
             return Role.allCases.map { role in
                 Story(
                     role: role, heading: Demo.isUnchanged(texts[role.rawValue].text, role) ? .authored(Demo.headings[role.rawValue]) : heading(texts[role.rawValue], role, question: role.intake.text),
-                    setting: .trail, figure: .hiker, object: Vocabulary.Motif(word: "voice notes", symbol: "waveform"),
+                    isAnswered: texts[role.rawValue].isAnswered, setting: .trail, figure: .hiker, object: Vocabulary.Motif(word: "voice notes", symbol: "waveform"),
                     barriers: [Vocabulary.Barrier(symbol: "bell.slash.fill", needsStroke: false)]
                 )
             }
@@ -51,7 +53,7 @@ public struct Story: Equatable, Sendable {
             let answer = texts[role.rawValue]
             let question = interview.questions.first { $0.role == role }?.text ?? role.intake.text
             return Story(
-                role: role, heading: heading(answer, role, question: question), setting: setting, figure: figure, object: object,
+                role: role, heading: heading(answer, role, question: question), isAnswered: answer.isAnswered, setting: setting, figure: figure, object: object,
                 barriers: role == .boundaries ? barriers(answer, words[role.rawValue]) : []
             )
         }

@@ -152,8 +152,11 @@ struct FindingPhrases {
         #expect(struck("Never share his health records.") == ["paperplane.fill"])
         #expect(struck("Never record my voice.") == ["mic.slash.fill"])
         #expect(struck("Never share my location or play sound.") == ["location.slash.fill", "speaker.slash.fill"])
-        // Whoever forbids nothing has nothing struck out.
-        for nothing in ["Nothing.", "None", "Nothing comes to mind."] { #expect(struck(nothing).isEmpty) }
+        // Whoever forbids nothing has nothing struck out, which isn't the same as not having said.
+        for nothing in ["Nothing.", "None", "Nothing comes to mind."] {
+            #expect(struck(nothing).isEmpty)
+            #expect(Story.read(ReadingScenes.interview(("A diary.", "It works.", nothing)))[2].isAnswered)
+        }
         #expect(struck("Nothing should ever be deleted.") == ["trash.slash.fill"])
     }
 
@@ -286,7 +289,7 @@ struct ReadingScenes {
         let stories = Story.read(Interview())
         #expect(stories.map(\.heading) == Role.allCases.map { .question($0.intake.text) })
         #expect(stories[2].barriers.isEmpty)
-        #expect(stories.allSatisfy { $0.figure == .none && $0.object == nil })
+        #expect(stories.allSatisfy { !$0.isAnswered && $0.figure == .none && $0.object == nil })
     }
 
     @Test("the demo keeps its written headings until its words change")

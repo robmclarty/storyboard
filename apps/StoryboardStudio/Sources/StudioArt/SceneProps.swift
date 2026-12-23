@@ -42,7 +42,7 @@ public struct SceneProps: View {
             .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(isInstant ? nil : .easeOut(duration: 0.16))))
             beacon(fit)
             if story.role == .boundaries {
-                Shield(barriers: story.barriers, scale: fit.scale, isInstant: isInstant)
+                Shield(barriers: story.barriers, isAnswered: story.isAnswered, scale: fit.scale, isInstant: isInstant)
                     .position(fit.point(600, 340))
                     .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(isInstant ? nil : .easeOut(duration: 0.16))))
             }
@@ -276,6 +276,7 @@ private struct Change: View {
 /// The third scene: what mustn't happen, struck out and held behind a line.
 private struct Shield: View {
     let barriers: [Vocabulary.Barrier]
+    let isAnswered: Bool
     let scale: Double
     let isInstant: Bool
 
@@ -305,7 +306,8 @@ private struct Shield: View {
         } else if let barrier = barriers.first {
             Struck(barrier: barrier, size: 45)
         } else {
-            Image(systemName: "questionmark").font(.system(size: 42, weight: .medium)).foregroundStyle(Color.aqua.opacity(0.7))
+            // Nothing's off limits, or nobody has said what is.
+            Image(systemName: isAnswered ? "lock.open.fill" : "questionmark").font(.system(size: isAnswered ? 38 : 42, weight: .medium)).foregroundStyle(Color.aqua.opacity(isAnswered ? 1 : 0.7))
         }
     }
 
