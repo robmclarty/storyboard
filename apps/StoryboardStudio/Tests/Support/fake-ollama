@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+// Ollama, for tests that run the planner's own models. It gives every call the same answer, and lists a few models
+// it doesn't have. It prints the address it's at, and goes when whoever started it closes its stdin.
+import { createServer } from 'node:http';
+
+const answer = JSON.stringify({ work: 'product', size: 'medium' });
+const reply = { model: 'fake', created_at: '2026-01-01T00:00:00Z', message: { role: 'assistant', content: answer }, done: true, done_reason: 'stop', prompt_eval_count: 1, eval_count: 1 };
+const list = {
+  models: [
+    { name: 'gemma4:12b', size: 8_100_000_000, details: { family: 'gemma4' } },
+    { name: 'gpt-oss:120b-cloud', size: 384, remote_host: 'https://ollama.com:443', details: { family: 'gptoss' } },
+    { name: 'nomic-embed-text:latest', size: 274_000_000, details: { family: 'nomic-bert' } },
+    { name: 'all-minilm:latest', size: 46_000_000, details: { family: 'bert' } },
+    { name: 'qwen3:4b-instruct', size: 2_500_000_000, details: { family: 'qwen3' } },
+  ],
+};
+const server = createServer((request, response) => {
+  request.resume().on('end', () => {
+    response.setHeader('content-type', 'application/json');
+    response.end(`${JSON.stringify(request.url === '/api/tags' ? list : reply)}\n`);
+  });
+}).listen(0, '127.0.0.1', () => process.stdout.write(`127.0.0.1:${server.address().port}\n`));
+process.stdin.resume().on('end', () => process.exit(0));

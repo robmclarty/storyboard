@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+// The planner in this repository on scripted models, for the app's tests and its screenshots.
+//
+// Everything but the models is real: the CLI, the session's files, `keyframes check` and publishing.
+// It reaches no model and no network. FAKE_PLANNER names a JSON file with what the models do:
+//   { "delay": 200, "fail": "interpret", "draft": [{ "intent": "…", "items": [], "open": [] }], "size": "tiny" }
+import { readFileSync } from 'node:fs';
+import { text } from 'node:stream/consumers';
+import { setTimeout as wait } from 'node:timers/promises';
+
+import { run } from '../../../../dist/cli.js';
+
+const script = process.env.FAKE_PLANNER ? JSON.parse(readFileSync(process.env.FAKE_PLANNER, 'utf8')) : {};
+const SECTIONS = ['principles', 'constraints', 'decisions', 'taste', 'scenarios', 'questions', 'ideas'];
+
+/** One model call: it takes as long as the script says, and fails when the script names it. */
+const call = (name, value) => async (input) => {
+  await wait(script.delay ?? 0);
+  return script.fail === name ? { ok: false, problem: `the scripted ${name} call failed` } : { ok: true, value: value(input) };
+};
+
+/** Each answer as the whole value of the slots its question asked about. A correction lands in `done`. */
+const interpret = ({ said }) => said.flatMap(({ about, answer }) => (about.length ? about : ['done']).map((slot) => ({ slot, status: 'clear', value: [answer] })));
+
+/** Every Clear slot's statements as items in the section they land in. */
+const draft = ({ slots, open }) => script.draft?.[0] ?? {
+  intent: slots.filter((slot) => slot.lands === 'intent').flatMap((slot) => slot.value).join(' ') || 'Nothing is known of it yet.',
+  items: slots.flatMap((slot) => (SECTIONS.includes(slot.lands) && slot.status === 'clear'
+    ? slot.value.map((words, index) => ({ section: slot.lands, slug: `${slot.id}-${index + 1}`, text: words, because: slot.lands === 'decisions' ? 'It was chosen in the interview.' : null, heldBy: slot.lands === 'constraints' ? [{ kind: 'review' }] : null }))
+    : [])),
+  open: open.map(({ slot, asked }) => ({ slot, slug: `open-${slot}`, text: `What's still open about ${slot}?`, from: asked.findLast(({ recommended }) => recommended !== null)?.id ?? null })),
+};
+
+const models = {
+  classify: call('classify', () => ({ work: 'product', size: script.size ?? 'medium' })),
+  interpret: call('interpret', interpret),
+  phrase: call('phrase', ({ round, bank }) => round.map((slot) => {
+    const found = bank.find((question) => question.kind !== 'intake' && question.slots.includes(slot));
+    return { slots: [slot], text: found?.text ?? `What about ${slot}?`, options: found?.options ?? [], recommended: found?.recommended ?? 'Nothing yet.', findings: [] };
+  })),
+  research: call('research', () => []),
+  draft: call('draft', draft),
+  dispose: async () => {},
+};
+
+process.exitCode = await run(process.argv.slice(2), {
+  stdout: (words) => process.stdout.write(words),
+  stderr: (words) => process.stderr.write(words),
+  stdin: () => (process.stdin.isTTY ? Promise.resolve('') : text(process.stdin)),
+  env: process.env,
+  cwd: process.cwd(),
+}, { models: () => models, now: () => new Date().toISOString() });

@@ -1,0 +1,25 @@
+#!/bin/bash
+# Runs the Swift tests. Extra arguments go to `swift test`, such as `--filter Correcting`.
+#
+# With only the Command Line Tools installed, Swift Testing lives where `swift test` doesn't look,
+# so its folders are named here. With Xcode selected the flags aren't needed and aren't passed.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+
+# They run the real planner on scripted models, so it's built first, from the source as it is now.
+if [[ " $* " != *" --skip-build "* ]]; then
+  cd "$here/../.."
+  [[ -d node_modules ]] || pnpm install --frozen-lockfile
+  pnpm --silent build
+fi
+
+flags=()
+developer="$(xcode-select -p)"
+if [[ "$developer" == */CommandLineTools ]]; then
+  frameworks="$developer/Library/Developer/Frameworks"
+  libraries="$developer/Library/Developer/usr/lib"
+  flags=(-Xswiftc -F -Xswiftc "$frameworks" -Xlinker -F -Xlinker "$frameworks"
+    -Xlinker -rpath -Xlinker "$frameworks" -Xlinker -rpath -Xlinker "$libraries")
+fi
+cd "$here"
+exec swift test ${flags[@]+"${flags[@]}"} "$@"
