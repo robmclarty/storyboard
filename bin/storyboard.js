@@ -17,6 +17,13 @@ process.stderr.on('error', () => {
   process.exitCode = 2;
 });
 
+// A model's command runs in a process group of its own, so a signal sent to this process never
+// reaches it, and it would go on working for nobody. What ends it is Node's exit event, which a
+// signal's default ending skips. So a signal exits instead, with the code a shell gives for one.
+for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.once(signal, () => process.exit(code));
+}
+
 /** Everything piped in on stdin, or nothing when it's a terminal, so a bare call never waits on one. */
 const stdin = async () => {
   if (process.stdin.isTTY) {
