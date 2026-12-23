@@ -24,6 +24,12 @@ export type Store = {
   readonly save: (name: RecordName, text: string) => Promise<Read<void>>;
   /** The answers log's entries, in order, or none before the session's first write. It writes nothing. */
   readonly load: () => Promise<Read<readonly Entry[]>>;
+  /**
+   * Whether the log still holds exactly `count` entries. A turn can wait minutes on a model, and
+   * another client may have moved the session on by then, so whatever writes from a loaded session
+   * asks this first. It writes nothing.
+   */
+  readonly holds: (count: number) => Promise<boolean>;
   /** Adds one entry to the end of the log, leaving every line before it as it was (D11 (log-is-truth)). */
   readonly append: (entry: Entry) => Promise<Read<void>>;
   /** Writes `brief.md`, rendered from the brief, over the one before. */
@@ -35,6 +41,11 @@ export type Store = {
   readonly stage: (text: string) => Promise<Read<string>>;
   /** The folder a draft is staged in, as `stage` gives it, so a later call can check what's there. It writes nothing. */
   readonly staged: string;
+  /**
+   * The staged draft whole, where an accept would write it, and whether something is already there,
+   * checking it against the reviewed text when available, as `accept` does. It writes nothing.
+   */
+  readonly preview: (expected?: string) => Promise<Read<{ readonly text: string; readonly path: string; readonly exists: boolean }>>;
   /** Copies the staged draft to the project's `keyframes.md`, checking it against the reviewed bytes when available. */
   readonly accept: (expected?: string) => Promise<Read<string>>;
   /** Check that a follow-up is still based on the published root. */
@@ -48,6 +59,9 @@ export type Store = {
 };
 
 const DONE: Read<void> = { ok: true, value: undefined };
+
+/** What the person hears when the staged file isn't the text their review ended with. */
+const CHANGED = 'The staged keyframes.md changed after review. Say what to change to review a fresh draft.';
 
 /** A slug is one plain name, so its folder can only be inside `.storyboard/`. */
 const SLUG = /^(?!\.{1,2}$)[^/\\\0]+$/;
@@ -137,6 +151,10 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         const text = await unlessMissing(() => readFile(log, 'utf8'), '');
         return readLog(text);
       },
+      holds: async (count) => {
+        const read = readLog(await unlessMissing(() => readFile(log, 'utf8'), ''));
+        return read.ok && read.value.length === count;
+      },
       append: async (entry) => {
         const line = writeEntry(entry);
         if (!line.ok) {
@@ -165,6 +183,18 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         return { ok: true, value: draft };
       },
       staged: draft,
+      preview: async (expected) => {
+        const text = await unlessMissing(() => readFile(join(draft, PLAN), 'utf8'), undefined);
+        if (text === undefined) {
+          return { ok: false, problem: 'no draft is staged to preview' };
+        }
+        if (expected !== undefined && text !== expected) {
+          return { ok: false, problem: CHANGED };
+        }
+        const path = join(project, PLAN);
+        const there = await unlessMissing(() => lstat(path), undefined);
+        return { ok: true, value: { text, path, exists: there !== undefined } };
+      },
       matchesRoot: (expected) => unlessMissing(async () => {
         const path = join(project, PLAN);
         return (await lstat(path)).isFile() && (await readFile(path)).equals(Buffer.from(expected));
@@ -205,7 +235,7 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         try {
           const bytes = await readFile(join(draft, PLAN));
           if (expected !== undefined && !bytes.equals(Buffer.from(expected))) {
-            return { ok: false, problem: 'The staged keyframes.md changed after review. Say what to change to review a fresh draft.' };
+            return { ok: false, problem: CHANGED };
           }
           await writeFile(target, bytes, { flag: 'wx' });
         } catch (error) {

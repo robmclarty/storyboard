@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
 import { behaviorSpec } from './adapters.js';
-import { lastSaved, measures, snapshot, type Read } from './brief/index.js';
+import { lastSaved, measures, snapshot, type Entry, type Read } from './brief/index.js';
+import { previewPlan, type Preview } from './draft.js';
 import { loadSession } from './flow.js';
 import { LENSES, loadLenses } from './lens.js';
 import { savedRound, type Store } from './store.js';
@@ -59,6 +60,20 @@ const nextStep = (next: Session['next'], saved: number, quick: boolean): string 
   }
 };
 
+/**
+ * What the person has said so far, in order and in their own words, each beside its question. An
+ * answer isn't `sent` while its round still waits, so a front end that reopens a session can show
+ * it without reading the log, and knows what a submitted round would carry.
+ */
+const saidSoFar = (entries: readonly Entry[], pending: Readonly<Record<string, string>>) => {
+  const asked = new Map(entries.flatMap((entry) => (entry.kind === 'asked' ? entry.questions.map(({ id, text }) => [id, text] as const) : [])));
+  const said = (id: string, text: string, sent: boolean) => ({ id, question: asked.get(id) ?? '', text, sent });
+  return [
+    ...entries.flatMap((entry) => (entry.kind === 'answered' ? entry.answers.map(({ question, text }) => said(question, text, true)) : [])),
+    ...Object.entries(pending).map(([id, text]) => said(id, text, false)),
+  ];
+};
+
 export const status = async (key: Key) => {
   const loaded = await loadSession(key);
   if (!loaded.ok) return loaded;
@@ -82,7 +97,21 @@ export const status = async (key: Key) => {
     ...(metrics.drafts ? [`Answers · ${metrics.answered}   Drafts · ${metrics.drafts}   Corrections · ${metrics.corrections}`] : []),
     latest ? `Annoyance · ${latest}/5` : 'Optional · storyboard rate 1–5 (frictionless to very annoying)',
   ].join('\n');
-  return { ok: true as const, value: { text, details: { summary, next: next.kind, quick, saved, metrics, ratings: ratings.data, research: brief.researchNotes } } };
+  return { ok: true as const, value: { text, details: { summary, next: next.kind, quick, saved, answers: saidSoFar(entries, pending.value), metrics, ratings: ratings.data, research: brief.researchNotes } } };
+};
+
+/**
+ * The staged plan as an accept would write it, once the playback has ended with nothing corrected.
+ * A front end shows this, then accepts with its revision. It never advances the session, contacts
+ * a model or writes a file.
+ */
+export const previewStaged = async (key: Key): Promise<Read<Preview>> => {
+  const loaded = await loadSession(key);
+  if (!loaded.ok) return loaded;
+  const { store, session: { next, phase } } = loaded.value;
+  return next.kind === 'accept'
+    ? previewPlan(store, phase.draft?.plan)
+    : refuse(`there's no reviewed draft to preview: the playback has to end with nothing corrected, and the session is at ${next.kind}`);
 };
 
 type Pass = {

@@ -113,6 +113,17 @@ describe('run', () => {
 });
 
 describe('storyboard turn', () => {
+  test.each([
+    [['turn', '--revision', 'abc'], 'Use --revision with --accept'],
+    [['turn', '--progress'], 'Use --progress with --json'],
+    [['preview', '--accept'], 'Usage:'],
+  ])('refuses %j, which would do nothing, and exits 2', async (argv, problem) => {
+    const { code, stdout, stderr } = await capture(argv);
+    expect([code, stdout]).toEqual([2, '']);
+    expect(stderr).toContain(problem);
+    expect(await readdir(cwd)).toEqual([]);
+  });
+
   test("asks intake's questions on the first call, in a session named for the project's folder", async () => {
     const { code, stdout, stderr } = await capture(['turn']);
     expect([code, stderr]).toEqual([0, '']);

@@ -13,6 +13,7 @@ can be accepted. A second pass can turn the accepted scenarios into `spec.md`.
 | A local review of an existing project's evidence | `storyboard inspect` |
 | Questions grounded in that project | `storyboard turn --existing` |
 | A look at a session without advancing it | `storyboard status` |
+| The exact plan an accept would write | `storyboard preview` |
 
 At a terminal, **/pause** saves your place. Run `storyboard turn` again to pick up at the
 next question. **/draft** uses the answers so far, including completed answers in the
@@ -238,7 +239,41 @@ Once a playback ends with nothing corrected, `storyboard turn --accept`, or `y` 
 prompt, writes `keyframes.md` to the project, and never over one that's there. Then it prints
 keyframes' agent snippet, to paste
 into `AGENTS.md` or whatever file your agents read, so they read the plan from the first commit.
-`--json` prints each turn as JSON, for a front end, the snippet under `snippet`.
+`--json` prints each turn as JSON, for a front end, the snippet under `snippet`. Adding
+`--progress` writes what the turn is doing to stderr while it runs, as one
+`{"kind":"progress","text":"Drafting keyframes.md…"}` a line, and stdout still holds the one
+object the turn prints.
+
+### Read the exact plan before accepting it
+
+The chunks are a review. They can show only what changed, and `accept` names no text. Once the
+playback has ended with nothing corrected, `storyboard preview` shows the staged file itself. It
+needs no model and no settings, and writes nothing:
+
+```bash
+storyboard preview --json
+storyboard turn --accept --revision <revision>
+```
+
+| Field | Holds |
+| --- | --- |
+| `kind` | `preview`, or `error` with a `problem` when there's no reviewed draft to show |
+| `text` | The staged Markdown, word for word as an accept would write it |
+| `path` | Where an accept would write it |
+| `exists` | Whether something is already at `path`, which an accept never writes over |
+| `revision` | Names this exact text |
+| `check.verdict` | `passed`, `failed`, or `unavailable` when `keyframes check` gave no verdict. Only a plan that passed can be accepted |
+| `check.problem` | Why it didn't pass, or `null` |
+| `check.findings` | What the check found, each with its `line`, `severity`, `code` and `message` |
+
+An accept sent with `--revision` publishes the text that revision names or refuses. If another
+client corrected the plan or the staged file changed in between, nothing is written: preview it
+and review it again. An accept without `--revision` works as it always has.
+
+Two clients can share a session. A turn that waited on a model while another client moved the
+session on adds nothing and says so. `storyboard status --json` shows where the session is and,
+under `answers`, what the person has said so far: each answer with its question, and `sent` false
+while its round still waits.
 
 ## How it works
 

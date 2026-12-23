@@ -7,7 +7,7 @@ import { make_stub_engine, text_of } from 'fascicle/testing';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { readSlot, replay, type Brief, type Entry, type Read, type Slot } from '../brief/index.js';
-import { draftPlan } from '../draft.js';
+import { acceptPlan, draftPlan, previewPlan, reviewedText } from '../draft.js';
 import { check } from '../keyframes.js';
 import type { Lens } from '../lens.js';
 import { modelsOn } from '../models/index.js';
@@ -348,5 +348,41 @@ describe('draftPlan', () => {
     const read = await draftPlan({ models, store, name: 'notes', lenses: LENSES }, BRIEF, due());
     expect(read.ok ? '' : read.problem).toContain(`the question "problem-1" wasn't asked about the open slot "taste"`);
     await expect(readFile(join(store.staged, 'keyframes.md'), 'utf8')).rejects.toThrow();
+  });
+});
+
+describe('previewing and accepting the staged plan', () => {
+  const PLAN = { intent: 'Notes get lost between devices.', items: [], open: [] };
+
+  /** Stages a clean plan and gives its text. */
+  const staged = async (): Promise<string> => {
+    valueOf(await draftPlan({ models: drafting(PLAN).models, store, name: 'notes', lenses: LENSES }, BRIEF, due()));
+    return readFile(join(store.staged, 'keyframes.md'), 'utf8');
+  };
+
+  test('a preview names the text it shows, and only that revision is the reviewed one', async () => {
+    const text = await staged();
+    const { revision, check: found } = valueOf(await previewPlan(store, text));
+    expect(found).toEqual({ verdict: 'passed', problem: null, findings: [] });
+    expect(await reviewedText(store, text, revision)).toEqual({ ok: true, value: text });
+    expect(await reviewedText(store, `${text}more`, revision)).toMatchObject({ ok: false, problem: expect.stringContaining('no longer the one you reviewed') });
+    expect(await reviewedText(store, text, undefined)).toEqual({ ok: true, value: text });
+  });
+
+  test('a session logged before plans were kept is held to the staged file it was shown', async () => {
+    const text = await staged();
+    const { revision } = valueOf(await previewPlan(store));
+    expect(await reviewedText(store, undefined, revision)).toEqual({ ok: true, value: text });
+    valueOf(await store.stage(`${text}\nmore\n`));
+    expect(await reviewedText(store, undefined, revision)).toMatchObject({ ok: false });
+    expect(await reviewedText(store, undefined, undefined)).toEqual({ ok: true, value: undefined });
+  });
+
+  test('an accept writes nothing once the log has grown past the session it was loaded from', async () => {
+    const text = await staged();
+    valueOf(await store.append(ENTRIES[0]!));
+    expect(await acceptPlan(store, 0, text)).toMatchObject({ ok: false, problem: expect.stringContaining('The session moved on') });
+    await expect(readFile(join(project, 'keyframes.md'), 'utf8')).rejects.toThrow();
+    expect(await acceptPlan(store, 1, text)).toEqual({ ok: true, value: join(project, 'keyframes.md') });
   });
 });

@@ -211,6 +211,31 @@ describe('the staged draft (D3 (staged-draft))', () => {
   });
 });
 
+describe('previewing the staged draft', () => {
+  test('gives its text and where it would go, says whether something is there, and writes nothing', async () => {
+    expect(await store.preview()).toEqual({ ok: false, problem: 'no draft is staged to preview' });
+    expect(await listing()).toEqual([]);
+    valueOf(await store.stage(DRAFT));
+    const before = await listing();
+    expect(valueOf(await store.preview(DRAFT))).toEqual({ text: DRAFT, path: join(project, 'keyframes.md'), exists: false });
+    expect(await listing()).toEqual(before);
+    await writeFile(join(project, 'keyframes.md'), '# mine\n');
+    expect(valueOf(await store.preview())).toMatchObject({ exists: true });
+  });
+
+  test("is refused when the staged file isn't the reviewed text", async () => {
+    valueOf(await store.stage(DRAFT));
+    expect(await store.preview('# reviewed\n')).toMatchObject({ ok: false, problem: expect.stringContaining('changed after review') });
+  });
+});
+
+test('holds says whether the log is still as long as it was when it was loaded', async () => {
+  expect(await store.holds(0)).toBe(true);
+  expect(await listing()).toEqual([]);
+  valueOf(await store.append(SESSION[0] as Entry));
+  expect([await store.holds(0), await store.holds(1), await store.holds(2)]).toEqual([false, true, false]);
+});
+
 describe('accepting (C4 (write-on-accept))', () => {
   test('publishes only the reviewed bytes when the log includes the plan', async () => {
     valueOf(await store.stage(DRAFT));

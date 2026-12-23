@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import { snapshot, saysNothing, type Brief, type Question, type Read, type Stamp } from './brief/index.js';
-import { acceptPlan, draftPlan } from './draft.js';
+import { acceptPlan, draftPlan, reviewedText } from './draft.js';
 import { classifyIntake, intakeQuestions, NO_PLANNER } from './intake.js';
 import { AGENT_SNIPPET } from './keyframes.js';
 import { LENSES, loadLenses, type Lens } from './lens.js';
@@ -53,6 +53,8 @@ export type Request = {
   readonly done: boolean;
   /** The person has accepted the draft: write `keyframes.md`. */
   readonly accept: boolean;
+  /** With an accept, the revision of the plan the person was shown: write that one or nothing. */
+  readonly revision?: string;
   readonly quick?: boolean;
   readonly existing?: boolean;
   readonly from?: readonly string[];
@@ -139,6 +141,10 @@ const take = async (context: Context, session: Session, event: Event): Promise<R
   const taken = turn(session, event, stamp);
   if (!taken.ok) {
     return taken;
+  }
+  // A model can take minutes, and an entry added after another client's would leave a log that can't replay.
+  if (!(await context.store.holds(session.entries.length))) {
+    return refused('Another storyboard turn moved this session on, so nothing was added. Run storyboard status to see where it is.');
   }
   const appended = await context.store.append(taken.value.entry);
   return appended.ok ? { ok: true, value: taken.value.session } : appended;
@@ -391,14 +397,18 @@ const shownOf = (context: Context, session: Session): Read<Shown> => {
 
 /** Accepts the draft when the playback has ended with nothing corrected and its check is clean, and logs it. */
 const accept = async (context: Context, session: Session): Promise<Reached> => {
+  if (session.next.kind !== 'accept' && session.next.kind !== 'accepted') {
+    return { session, result: refused(`there's no draft to accept yet: the playback has to end with nothing corrected, and the session is at ${session.next.kind}`) };
+  }
+  const reviewed = await reviewedText(context.store, session.phase.draft?.plan, context.request.revision);
+  if (!reviewed.ok) {
+    return { session, result: { ok: true, value: { kind: 'refused', problem: reviewed.problem } } };
+  }
   if (session.next.kind === 'accepted') {
     return { session, result: shownOf(context, session) };
   }
-  if (session.next.kind !== 'accept') {
-    return { session, result: refused(`there's no draft to accept yet: the playback has to end with nothing corrected, and the session is at ${session.next.kind}`) };
-  }
   context.progress?.('Checking the draft…');
-  const accepted = await acceptPlan(context.store, session.phase.draft?.plan);
+  const accepted = await acceptPlan(context.store, session.entries.length, reviewed.value);
   if (!accepted.ok) {
     return { session, result: { ok: true, value: { kind: 'refused', problem: accepted.problem } } };
   }

@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
+
 import type { Brief, Read } from './brief/index.js';
 import { cutChanges, cutPlayback, emitKeyframes, sourceRows, unheldConstraints, type Draft } from './emit/index.js';
-import { check, type Verdict } from './keyframes.js';
+import { check, type Finding, type Verdict } from './keyframes.js';
 import type { Lens } from './lens.js';
 import type { Drafted, Drafting, Models } from './models/index.js';
 import type { Store } from './store.js';
@@ -19,6 +21,9 @@ import type { Event, Next } from './turn.js';
 // file a draft points at is marked `(new)`, since the draft reads nothing of the project, and the
 // staged draft is checked where nothing resolves (D10 (pointers-new), C10 (draft-blind)).
 // Accepting checks the staged draft again and copies it only when it's clean (C4 (write-on-accept)).
+// A front end that shows the staged plan before its accept previews it, which writes nothing, and
+// sends back the revision it showed. The accept publishes those exact bytes or refuses, so a plan
+// another client changed in between is never published on the strength of an older review.
 
 /** What a draft is drafted for. */
 type Due = Extract<Next, { kind: 'draft' }>;
@@ -240,15 +245,81 @@ export const draftPlan = async (drafter: Drafter, brief: Brief, due: Due): Promi
   return { ok: true, value: { kind: 'drafted', plan, asides, chunks } };
 };
 
+/** Names one exact plan: the SHA-256 of its text. */
+const revisionOf = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+/** The staged plan as it would be published, for a person to read before they accept it. */
+export type Preview = {
+  /** Names this exact text. An accept sent with it publishes this text or refuses. */
+  readonly revision: string;
+  /** Where an accept would write it. */
+  readonly path: string;
+  /** Whether something is already at `path`, which an accept never writes over. */
+  readonly exists: boolean;
+  /** The staged text, whole and as it would be written. */
+  readonly text: string;
+  readonly check: {
+    /** Only a plan that passed can be accepted. An unavailable check reached no verdict, so it isn't a pass. */
+    readonly verdict: 'passed' | 'failed' | 'unavailable';
+    /** Why it didn't pass, or null when it did. */
+    readonly problem: string | null;
+    readonly findings: readonly Finding[];
+  };
+};
+
+/**
+ * Gives the staged plan, its destination and what `keyframes check --strict` makes of it now. The
+ * staged file has to be the text the log says was reviewed, where the log has it. It writes nothing.
+ */
+export const previewPlan = async (store: Store, reviewed?: string): Promise<Read<Preview>> => {
+  const staged = await store.preview(reviewed);
+  if (!staged.ok) {
+    return staged;
+  }
+  const verdict = await check(store.staged);
+  const unclean = verdict.kind === 'no-verdict' ? 'unavailable' : 'failed';
+  return {
+    ok: true,
+    value: {
+      revision: revisionOf(staged.value.text),
+      ...staged.value,
+      check: {
+        verdict: clean(verdict) ? 'passed' : unclean,
+        problem: clean(verdict) ? null : foundOf(verdict),
+        findings: verdict.kind === 'checked' ? verdict.findings : [],
+      },
+    },
+  };
+};
+
+/**
+ * The text an accept is about: what the log says was reviewed, which only an older log leaves out.
+ * An accept that names the revision a preview showed is refused when the text isn't that one.
+ */
+export const reviewedText = async (store: Store, reviewed: string | undefined, revision: string | undefined): Promise<Read<string | undefined>> => {
+  if (revision === undefined) {
+    return { ok: true, value: reviewed };
+  }
+  const staged = reviewed === undefined ? await store.preview() : undefined;
+  const text = staged?.ok === true ? staged.value.text : reviewed;
+  return text !== undefined && revisionOf(text) === revision
+    ? { ok: true, value: text }
+    : { ok: false, problem: 'The plan is no longer the one you reviewed, so nothing was written. Preview it and review it again.' };
+};
+
 /**
  * Accepts the staged draft: checks it again and copies it to the project's `keyframes.md` only when
- * the check is clean and it still matches the reviewed bytes where the log has them.
+ * the check is clean and it still matches the reviewed bytes where the log has them. `entries` is
+ * how many entries the session was loaded from: once the log holds more, another client has moved
+ * the session on, and nothing is written.
  */
-export const acceptPlan = async (store: Store, expected?: string): Promise<Read<string>> => {
+export const acceptPlan = async (store: Store, entries: number, expected?: string): Promise<Read<string>> => {
   const verdict = await check(store.staged);
-  if (clean(verdict)) {
-    return store.accept(expected);
+  if (!clean(verdict)) {
+    const findings = verdict.kind === 'checked' ? findingLines(verdict) : [];
+    return { ok: false, problem: [`the draft can't be accepted: ${foundOf(verdict)}`, ...findings].join('\n') };
   }
-  const findings = verdict.kind === 'checked' ? findingLines(verdict) : [];
-  return { ok: false, problem: [`the draft can't be accepted: ${foundOf(verdict)}`, ...findings].join('\n') };
+  return (await store.holds(entries))
+    ? store.accept(expected)
+    : { ok: false, problem: 'The session moved on while the draft was being checked, so nothing was written. Review it again.' };
 };

@@ -3,12 +3,13 @@ import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import { lastSaved, type Read } from './brief/index.js';
+import type { Preview } from './draft.js';
 import { loadSession, runTurn, type Request, type Shown } from './flow.js';
 import { openModels, settingsOf, type Models, type Settings } from './models/index.js';
 import { partPlan } from './parts.js';
 import { renderSurvey } from './place.js';
 import { readRepo } from './repo.js';
-import { rate, spec, status } from './review.js';
+import { previewStaged, rate, spec, status } from './review.js';
 import { openStore, savedRound, type Store } from './store.js';
 import { promptFor, type Ask, type Reply, type Terminal } from './prompt.js';
 
@@ -42,6 +43,8 @@ export const live: Shell = { models: openModels, now: () => new Date().toISOStri
 const USAGE = `Usage:
   storyboard turn [slug] [--dir <project>] [--json] [--done] [--accept] [--no-input]
                   [--quick] [--skip-research] [--existing [--from <source>]]
+                  [--progress] [--revision <revision>]
+  storyboard preview [slug] [--dir <project>] [--json]
   storyboard inspect [--dir <project>] [--json]
   storyboard part <concern> [slug] --from <source> --from <source> --from <source>
                   [--why <purpose>] [--accept] [--dir <project>]
@@ -90,9 +93,16 @@ and the round still waits.
                    names may reach the models with your answers). Use inspect locally first.
   --dir <project>  the project being planned (default: this folder)
   --json           print what comes next as JSON, for a front end
+  --progress       with --json, say what it's doing on stderr while a turn runs, as a JSON
+                   object a line
   --done           stop asking and draft now; at a terminal, for the first turn only
   --accept         write the draft to <project>/keyframes.md, when its check is clean
+  --revision <r>   with --accept, write the draft only when it's still the one preview showed
   --no-input       never ask, even at a terminal: print what's waiting and exit
+
+storyboard preview shows the staged plan once its playback has ended: the exact text, where an
+accept would write it, what keyframes check makes of it and the revision that names it. It needs
+no model and writes nothing.
 
 It reaches a local model on Ollama, and a frontier model through the provider you choose. It
 reads these settings from the environment:
@@ -130,6 +140,8 @@ type Turn = {
   readonly json: boolean;
   readonly done: boolean;
   readonly accept: boolean;
+  readonly revision: string | undefined;
+  readonly progress: boolean;
   readonly noInput: boolean;
   readonly from: readonly string[];
   readonly quick: boolean;
@@ -153,15 +165,20 @@ const turnArgs = (args: readonly string[]): Turn | string => {
         existing: { type: 'boolean', default: false },
         'skip-research': { type: 'boolean', default: false },
         accept: { type: 'boolean', default: false },
+        revision: { type: 'string' },
+        progress: { type: 'boolean', default: false },
         'no-input': { type: 'boolean', default: false },
       },
     });
     if (values.from && !values.existing) return 'Select sources with --existing --from <path:line>.';
+    if (values.revision !== undefined && !values.accept) return 'Use --revision with --accept, to accept the plan a preview showed.';
+    if (values.progress && !values.json) return 'Use --progress with --json. At a terminal the interview says what it is doing already.';
     if (positionals.length > 1) {
       return `turn takes one slug at most, and was given ${positionals.length}: ${positionals.join(' ')}`;
     }
     return {
       slug: positionals[0], dir: values.dir, json: values.json, done: values.done, accept: values.accept, noInput: values['no-input'],
+      revision: values.revision, progress: values.progress,
       from: values.from ?? [], quick: values.quick, existing: values.existing, skipResearch: values['skip-research'],
     };
   } catch (error) {
@@ -244,7 +261,7 @@ const textOf = (shown: Shown): string => {
 };
 
 /** What the person sends with one turn: their answers, and whether they said done or accepted. */
-type Said = Pick<Request, 'answers' | 'done' | 'accept' | 'skipResearch' | 'waitForResearch'>;
+type Said = Pick<Request, 'answers' | 'done' | 'accept' | 'revision' | 'skipResearch' | 'waitForResearch'>;
 
 /** A turn that carries nothing but `answers`. */
 const sending = (answers: Said['answers']): Said => ({ answers, done: false, accept: false });
@@ -362,11 +379,17 @@ const turn = async (args: readonly string[], io: Io, shell: Shell): Promise<numb
   const first: Said = {
     answers, done: parsed.done, accept: parsed.accept, skipResearch: parsed.skipResearch,
     waitForResearch: ask !== undefined || parsed.noInput,
+    ...(parsed.revision === undefined ? {} : { revision: parsed.revision }),
   };
+  // A person at the terminal reads each step as a line. A front end that asked for them gets each
+  // as an object on stderr, so stdout still holds the one object the turn prints.
+  const asLine = (line: string): void => io.stdout(`${line}\n`);
+  const asObject = (text: string): void => io.stderr(`${JSON.stringify({ kind: 'progress', text })}\n`);
+  const steps = ask || parsed.progress ? { progress: ask ? asLine : asObject } : {};
   // The models are opened once and let go once, however many turns the call runs.
   const models = shell.models(settings.value);
   const once = (said: Said): Promise<Read<Shown>> => runTurn(
-    { models, now: shell.now, ...(ask ? { progress: (line: string) => io.stdout(`${line}\n`) } : {}) },
+    { models, now: shell.now, ...steps },
     {
       project, slug, ...said, interactive: ask !== undefined, from: said === first ? parsed.from : [],
       existing: parsed.existing, quick: parsed.quick, methods: io.env['STORYBOARD_METHODS'] === '1',
@@ -401,7 +424,7 @@ export const run = async (argv: readonly string[], io: Io, shell: Shell): Promis
   if (argv[0] === 'turn') {
     return turn(argv.slice(1), io, shell);
   }
-  if (['rate', 'status', 'inspect', 'spec', 'part'].includes(argv[0] ?? '')) {
+  if (['rate', 'status', 'inspect', 'spec', 'part', 'preview'].includes(argv[0] ?? '')) {
     return local(argv, io, shell.now);
   }
   if (argv.includes('--version')) {
@@ -424,11 +447,26 @@ const commandFor = (slug?: string, dir?: string): string => {
   return ['storyboard turn', ...(dir ? ['--dir', quote(dir)] : []), ...(slug ? [quote(slug)] : [])].join(' ');
 };
 
+/** A previewed plan as text: the plan itself, then what a person needs to know before accepting it. */
+const previewText = ({ text, path, exists, check, revision }: Preview, accept: string): string =>
+  [
+    text.trimEnd(),
+    '---',
+    check.problem === null ? 'keyframes check passes it.' : `It can't be accepted: ${check.problem}.`,
+    ...check.findings.map(({ line, severity, message }) => `- Line ${line}, ${severity}: ${message}`),
+    exists ? `There's already a file at ${path}, and accepting never writes over one.` : `Accepting writes it to ${path}. To accept exactly this text, run`,
+    ...(exists ? [] : [`  ${accept} --accept --revision ${revision}`]),
+  ].join('\n');
+
 /** These operations are local even when no model settings exist. */
 const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promise<number> => {
   const command = argv[0];
   const fail = (problem: string): number => {
     io.stderr(`storyboard: ${problem}\n`);
+    // A front end reads a preview as it reads a turn, so it gets the problem as an object too.
+    if (command === 'preview' && argv.includes('--json')) {
+      io.stdout(`${JSON.stringify({ kind: 'error', problem })}\n`);
+    }
     return 2;
   };
   const print = (text: string): number => {
@@ -452,7 +490,7 @@ const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promis
       || ((values.from || values.why !== undefined) && command !== 'part')
       || (values.ask && command !== 'spec')
       || (values.accept && command !== 'spec' && command !== 'part')
-      || (values.json && command !== 'inspect' && command !== 'status')) return fail(USAGE);
+      || (values.json && command !== 'inspect' && command !== 'status' && command !== 'preview')) return fail(USAGE);
     const key = { project, slug: positionals[0] ?? basename(project) };
     switch (command) {
       case 'part': {
@@ -466,6 +504,11 @@ const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promis
       case 'rate': {
         const saved = await rate(key, score ?? '', values.note, now());
         return saved.ok ? print(saved.value) : fail(saved.problem);
+      }
+      case 'preview': {
+        const staged = await previewStaged(key);
+        if (!staged.ok) return fail(staged.problem);
+        return print(values.json ? JSON.stringify({ kind: 'preview', ...staged.value }) : previewText(staged.value, commandFor(positionals[0], values.dir)));
       }
       case 'status': {
         const report = await status(key);
