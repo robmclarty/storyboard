@@ -28,12 +28,12 @@ public struct WorldView: NSViewRepresentable {
 }
 
 /// The Metal layer the land is drawn in, and the clock that draws it.
-public final class WorldSurface: NSView {
+public final class WorldSurface: NSView, @preconcurrency CAMetalDisplayLinkDelegate {
     var level: @MainActor () -> (level: Double, arrived: Double)
     private let renderer = Renderer.shared
     private let log: FrameLog?
     private var motion: Motion
-    private var link: CADisplayLink?
+    private var link: CAMetalDisplayLink?
     private var canvas: MTLTexture?
     private var last: CFTimeInterval = 0
     private var frame_ = 0
@@ -91,23 +91,42 @@ public final class WorldSurface: NSView {
         super.viewDidMoveToWindow()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
-        link?.invalidate()
-        link = nil
+        unlink()
         guard let window else { return }
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.wake() }
         })
-        let link = displayLink(target: self, selector: #selector(tick))
-        link.isPaused = true
-        link.add(to: .main, forMode: .common)
-        self.link = link
         fitLayer()
         wake()
     }
 
-    /// Draws until everything has arrived again.
+    /// The clock. It brings a drawable along with each turn, so no frame waits for one. Asking the layer for it can hold up
+    /// the main thread for a whole refresh, and for a second once the window is covered.
+    private func linked(to metal: CAMetalLayer) -> CAMetalDisplayLink {
+        if let link { return link }
+        let link = CAMetalDisplayLink(metalLayer: metal)
+        link.delegate = self
+        // A frame takes about half a refresh to draw, so it doesn't need the two the link would leave for it.
+        link.preferredFrameLatency = 1
+        link.isPaused = true
+        link.add(to: .main, forMode: .common)
+        self.link = link
+        return link
+    }
+
+    private func unlink() {
+        link?.invalidate()
+        link = nil
+    }
+
+    /// Draws until everything has arrived again, or the window can't be seen.
     private func wake() {
-        guard let link, let window, window.occlusionState.contains(.visible) || !window.isVisible else { return }
+        guard let window, let metal, renderer != nil, !inLiveResize else { return }
+        guard window.occlusionState.contains(.visible) || !window.isVisible else {
+            link?.isPaused = true
+            return
+        }
+        let link = linked(to: metal)
         // Up to the display's own rate, and half of it when the Mac is saving power.
         let most = Float(window.screen?.maximumFramesPerSecond ?? 60), saving = ProcessInfo.processInfo.isLowPowerModeEnabled
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: saving ? 60 : most, preferred: saving ? 60 : most)
@@ -117,12 +136,9 @@ public final class WorldSurface: NSView {
         }
     }
 
-    @objc private func tick(_ link: CADisplayLink) {
-        guard let window, window.occlusionState.contains(.visible) else {
-            link.isPaused = true
-            return
-        }
-        let now = link.targetTimestamp, isDrawn = draw(after: last == 0 ? link.duration : now - last)
+    public func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
+        guard let window, window.occlusionState.contains(.visible) else { return link.isPaused = true }
+        let now = update.targetPresentationTimestamp, isDrawn = draw(into: update.drawable, after: last == 0 ? 1 / 60 : now - last)
         last = now
         // A frame that couldn't be drawn is tried again. Resting on it would leave the one before it up.
         if isDrawn, motion.isStill { link.isPaused = true }
@@ -156,20 +172,22 @@ public final class WorldSurface: NSView {
         if metal.drawableSize != size { metal.drawableSize = size }
     }
 
-    /// While the window is being dragged to a new size, the frame lands together with the window's edge.
+    /// While the window is being dragged to a new size, the frame lands together with the window's edge. The link's frames would
+    /// come later, and while there is one the layer refuses to be asked for a drawable, so it's gone until the window is let go.
     private func drawWithWindow() {
+        unlink()
         metal?.presentsWithTransaction = true
-        draw(after: 1 / 60)
+        draw(into: metal?.nextDrawable(), after: 1 / 60)
     }
 
     // MARK: Drawing
 
     /// Whether it got as far as it can: true too when there's nowhere to draw, or nothing to draw with.
-    @discardableResult private func draw(after seconds: Double) -> Bool {
+    @discardableResult private func draw(into drawable: CAMetalDrawable?, after seconds: Double) -> Bool {
         guard renderer != nil, let metal, metal.drawableSize.width > 0 else { return true }
         let started = CACurrentMediaTime(), voice = level()
         motion.advance(by: seconds, level: voice.level)
-        guard let drawable = metal.nextDrawable(), let buffer = encode(into: drawable.texture, scale: metal.contentsScale) else { return false }
+        guard let drawable, let buffer = encode(into: drawable.texture, scale: metal.contentsScale) else { return false }
         if let log, let frame = note(voice.arrived, since: started, in: buffer) {
             drawable.addPresentedHandler { shown in
                 let time = shown.presentedTime
