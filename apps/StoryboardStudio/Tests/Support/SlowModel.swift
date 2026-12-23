@@ -31,10 +31,8 @@ public final class SlowModel {
     public init() async throws {
         root = FileManager.default.temporaryDirectory.appending(path: "studio-slow-\(UUID().uuidString)")
         let commands = root.appending(path: "bin"), project = root.appending(path: "inkwell")
-        for folder in [commands, project] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-        let claude = commands.appending(path: "claude")
-        try "#!/bin/sh\necho $$ > '\(root.path)/claude.pid'\nexec sleep 60\n".write(to: claude, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: claude.path)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try writeCommand("echo $$ > '\(root.path)/claude.pid'\nexec sleep 60", to: commands.appending(path: "claude"))
 
         ollama = try await FakeOllama()
         let shell = await LoginShell.environment()

@@ -60,7 +60,8 @@ public enum LoginShell {
         // A profile can print anything, so the variables are read from between two marks.
         let mark = "storyboard-\(UUID().uuidString)"
         let command = Command(
-            executable: URL(filePath: shell), arguments: ["-ilc", "printf '%s' '\(mark)'; /usr/bin/env -0; printf '%s' '\(mark)'"], environment: own
+            executable: URL(filePath: shell), arguments: ["-ilc", "printf '%s' '\(mark)'; /usr/bin/env -0; printf '%s' '\(mark)'"], environment: own,
+            folder: URL(filePath: NSHomeDirectory())
         )
         let read = Task { try? await command.run() }
         let limit = Task {

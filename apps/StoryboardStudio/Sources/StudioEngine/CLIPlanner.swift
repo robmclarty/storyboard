@@ -64,9 +64,8 @@ public struct CLIPlanner: Planner {
     }
 
     private func run(_ arguments: [String], input: String = "", onLine: @escaping @Sendable (String) -> Void = { _ in }) async throws -> Command.Output {
-        try await Command(
-            executable: engine.node, arguments: [engine.script.path] + arguments + ["--dir", project.path], environment: environment, folder: project
-        ).run(input: input, onLine: onLine)
+        try await Command(executable: engine.node, arguments: [engine.script.path] + arguments + ["--dir", project.path], environment: environment)
+            .run(input: input, onLine: onLine)
     }
 
     private func decode<T: Decodable>(_ type: T.Type, from output: Command.Output) throws -> T {

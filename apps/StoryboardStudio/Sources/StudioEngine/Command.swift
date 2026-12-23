@@ -10,7 +10,11 @@ struct Command: Sendable {
     let executable: URL
     let arguments: [String]
     let environment: [String: String]
-    var folder: URL?
+    var folder = Command.elsewhere
+
+    /// Where a program starts unless it's told otherwise: an empty folder of the app's own. A version manager picks its
+    /// `node` by the folder it's started in, and a project can ask for any, so nothing is ever started in the project.
+    static let elsewhere = FileManager.default.temporaryDirectory.appending(path: "storyboard-studio", directoryHint: .isDirectory)
 
     struct Output: Sendable {
         let status: Int32
@@ -67,11 +71,13 @@ struct Command: Sendable {
     }
 
     private func spawn(_ streams: [Int32]) throws -> pid_t {
+        // macOS clears old temporary folders away, even while the app is open.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var actions: posix_spawn_file_actions_t?
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         for (target, stream) in streams.enumerated() { posix_spawn_file_actions_adddup2(&actions, stream, Int32(target)) }
-        if let folder { posix_spawn_file_actions_addchdir(&actions, folder.path) }
+        posix_spawn_file_actions_addchdir(&actions, folder.path)
 
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)

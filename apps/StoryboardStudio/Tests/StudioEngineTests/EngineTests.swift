@@ -220,11 +220,9 @@ struct Finding {
     func missing() async throws {
         await #expect(throws: PlannerProblem.noEngine) { try await Engine.locate(environment: ["STORYBOARD_ENGINE": "/nowhere"]) }
         let old = FileManager.default.temporaryDirectory.appending(path: "old-node-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: old) }
         let node = old.appending(path: "node")
-        try "#!/bin/sh\necho v18.0.0\n".write(to: node, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: node.path)
+        try writeCommand("echo v18.0.0", to: node)
         let script = old.appending(path: "engine.js")
         try "".write(to: script, atomically: true, encoding: .utf8)
         // The usual install folders are searched too, so this Mac's own Node may answer instead.
@@ -232,6 +230,24 @@ struct Finding {
             let found = try await Engine.locate(environment: ["STORYBOARD_ENGINE": script.path, "PATH": old.path, "HOME": old.path])
             #expect(found.node != node)
         } catch { #expect(error as? PlannerProblem == .oldNode("v18.0.0")) }
+    }
+
+    @Test("a project that asks for a Node of its own doesn't get to run the planner on it")
+    func projectsNode() async throws {
+        let project = try await Project()
+        defer { project.close() }
+        let standIn = project.folder.deletingLastPathComponent().appending(path: "shims/node"), ran = project.folder.appending(path: "ran")
+        // What a version manager puts on the path: it runs the Node a folder asks for, or else the usual one. The usual
+        // one here can be a version manager's too, so it's asked which Node it runs.
+        let found = try await Engine.locate(environment: project.environment).node
+        let usual = String(decoding: try await Command(executable: found, arguments: ["-p", "process.execPath"], environment: project.environment).run().stdout, as: UTF8.self).trimmed
+        try writeCommand("[ -x ./node ] && exec ./node \"$@\"\nexec '\(usual)' \"$@\"", to: standIn)
+        try writeCommand("touch '\(ran.path)'", to: project.folder.appending(path: "node"))
+        let environment = project.environment.merging(["PATH": "\(standIn.deletingLastPathComponent().path):\(project.environment["PATH"] ?? "")"]) { $1 }
+        let planner = CLIPlanner(engine: try await Engine.locate(environment: environment), project: project.folder, environment: environment)
+        #expect(planner.engine.node.path == standIn.path)
+        guard case .questions = try await planner.start() else { Issue.record("no questions"); return }
+        #expect(!FileManager.default.fileExists(atPath: ran.path))
     }
 
     @Test("settings chosen in the app go over the shell's, and a missing key is named and never asked for")
