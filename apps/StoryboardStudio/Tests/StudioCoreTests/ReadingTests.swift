@@ -81,10 +81,29 @@ struct FindingPhrases {
         ("Don't show ads, keep it simple, and let me export to CSV or PDF.", ["Don't show ads"]),
         ("Don't show ads, and I want it to be fast.", ["Don't show ads"]),
         ("Never share my data and the app must be fast.", ["Never share my data"]),
+        // Each line is a limit, with or without a stop.
+        ("No ads\nNo accounts\nNever sell my data", ["No ads", "No accounts", "Never sell my data"]),
+        ("Dont share my notes. Dont sync.", ["Dont share my notes", "Dont sync"]),
         // Nothing's forbidden here.
         ("It's not only for me. I don't mind ads. I'm not sure yet.", []),
+        ("It's not a big deal if it's slow. It doesn't have to sync.", []),
+        ("If there's no signal, save it for later. It must always sync.", []),
     ])
     func splitting(_ text: String, _ expected: [String]) {
+        #expect(labels(text, .boundaries) == expected)
+    }
+
+    @Test("a limit is pinned with whom, what and when it's about, or it would be another limit", arguments: [
+        ("Never share my readings with anyone but my doctor.", ["Never share my readings with anyone but my doctor"]),
+        ("Never take an order we can't fill. It can't charge a card twice.", ["Never take an order we can't fill", "Can't charge a card twice"]),
+        ("He must never see my other appointments.", ["He must never see my other appointments"]),
+        ("At night, it must never make a sound.", ["At night, it must never make a sound"]),
+        ("While we're voting nobody should see the results.", ["While we're voting nobody should see the results"]),
+        // What's taken back in the next breath isn't a limit at all.
+        ("don't send emails, actually emails are fine, just no texts", ["No texts"]),
+        ("Never show anyone's exact location. Except to friends I've picked.", []),
+    ])
+    func wholeLimits(_ text: String, _ expected: [String]) {
         #expect(labels(text, .boundaries) == expected)
     }
 
@@ -97,10 +116,28 @@ struct FindingPhrases {
         ("A marked phrase plays back twice without touching the screen. Three evenings.", .success, ["marked phrase", "plays back twice", "Three evenings"]),
         ("Nobody gets logged out mid-form. A month of evenings.", .success, ["Nobody gets logged out mid-form", "A month of evenings"]),
         ("I write a story about a knight who is going on a quest.", .success, ["write a story about a knight", "quest"]),
+        ("They ask me to read it again tomorrow night.", .success, ["tomorrow night"]),
+        ("It syncs automatically whenever I come back home from a long trip.", .success, ["syncs automatically", "long trip"]),
+        // What happens beside it isn't what would be seen to happen.
+        ("My kids want it every night before they go to sleep in their own beds.", .success, ["kids", "night", "beds"]),
+        ("He takes them on the same day of every week for the whole of the year.", .success, []),
+        ("Before I leave the house, I check the list.", .success, ["house", "check the list"]),
         ("It shows the total monthly grocery delivery budget overview.", .success, []),
+        // Names keep all their parts.
+        ("A rota for St. Luke's hospice.", .idea, ["rota", "St. Luke's hospice"]),
+        ("A D&D campaign tracker.", .idea, ["D&D campaign tracker"]),
+        ("A thing for my brother's market stall.", .idea, ["brother's market stall"]),
+        // How things are now, or what failing would be, is nothing they'd like to see.
+        ("Right now reviews sit for a week. By the summer they don't.", .success, ["By the summer"]),
+        ("Failure would be people forgetting their pills.", .success, []),
     ])
     func wholeWords(_ text: String, _ role: Role, _ expected: [String]) {
         #expect(labels(text, role) == expected)
+    }
+
+    @Test("no pin goes over from one line to the next", arguments: ["A place for self-\nservice kiosks", "I finish the book in two\nweeks go by", "Never share\nmy notes", "A map of\nSt.\nMary's walks", "By the end of\nMarch"])
+    func lines(_ text: String) {
+        for role in Role.allCases { #expect(labels(text, role).allSatisfy { !$0.contains(where: \.isNewline) }) }
     }
 
     @Test("what wouldn't happen is pinned with the word that says so", arguments: [
@@ -112,10 +149,15 @@ struct FindingPhrases {
         ("It doesn't crash on the train.", ["doesn't crash on the train"]),
         // It would be another promise without its exception, so one that's too long gets no pin.
         ("Nobody opens a box until I say so.", ["Nobody opens a box until I say so"]),
-        ("Nobody shares a photo on the wall of the kitchen until the whole family has said that they like it.", ["photo", "wall", "whole family"]),
+        ("Nobody shares a photo on the wall of the kitchen until the whole family has said that they like it.", []),
         // Whom that's said of comes before it, and somebody else can do the next thing.
         ("Nobody calls me, and I find my notes.", ["Nobody calls me", "notes"]),
         ("It works without internet, and I find my notes.", ["find my notes"]),
+        ("My dad didn't miss a dose all month.", ["dad", "didn't miss a dose all month"]),
+        ("Fewer patients miss their appointments.", ["Fewer patients miss their appointments"]),
+        ("Nobody's left standing in a car park at 6am.", ["Nobody's left standing in a car park at 6am"]),
+        ("I couldn't burn the house down if I tried.", ["couldn't burn the house down if I tried"]),
+        ("We go a month without a row about pickups.", ["go a month without a row about pickups"]),
     ])
     func denied(_ success: String, _ expected: [String]) {
         #expect(labels(success, .success) == expected)
@@ -123,7 +165,11 @@ struct FindingPhrases {
 
     @Test("something said to be missing is never pinned or drawn as if it were there", arguments: [
         ("A notes app without a subscription.", ["notes app"], "note.text"), ("No more spreadsheets for our budget.", ["budget"], "creditcard.fill"), ("Not a calendar, a clock.", ["clock"], "timer"),
-        ("A garden planner with no ads and no accounts.", ["garden planner"], "leaf.fill"),
+        ("A garden planner with no ads and no accounts.", ["garden planner"], "leaf.fill"), ("Instead of a spreadsheet, a map of my allotment.", ["map", "allotment"], "map.fill"),
+        // Only one of the two apps is denied. Every kind of ad is.
+        ("A weather app, not a news app.", ["weather app"], "cloud.sun.fill"), ("A forum without ads. Banner ads are the worst.", ["forum"], "bubble.left.and.bubble.right.fill"),
+        // What they'd hate to lose is just what it's about.
+        ("I don't want to lose my dad's stories.", ["dad's stories"], "book.fill"),
     ])
     func missing(_ idea: String, _ expected: [String], _ symbol: String) {
         #expect(labels(idea, .idea) == expected)
@@ -131,7 +177,7 @@ struct FindingPhrases {
     }
 
     @Test("a day it's needed by is time too, and a length of time says more", arguments: [
-        ("Done by Friday.", "by Friday"), ("It ships before Christmas.", "before Christmas"), ("I have a draft by the end of next month.", "by the end of next month"), ("Three evenings, by Friday.", "Three evenings"),
+        ("You have until Friday.", "until Friday"), ("I send the cards before December 15th.", "before December 15th"), ("Done by Friday.", "by Friday"), ("It ships before Christmas.", "before Christmas"), ("I have a draft by the end of next month.", "by the end of next month"), ("Three evenings, by Friday.", "Three evenings"),
     ])
     func deadlines(_ success: String, _ time: String) {
         #expect(PhraseFinder.find(in: success, role: .success).filter { $0.kind == .time }.map(\.label) == [time])
@@ -158,6 +204,15 @@ struct FindingPhrases {
             #expect(Story.read(ReadingScenes.interview(("A diary.", "It works.", nothing)))[2].isAnswered)
         }
         #expect(struck("Nothing should ever be deleted.") == ["trash.slash.fill"])
+        // The picture of what it must do, struck out, would say the opposite. A raised hand says only that there's a limit.
+        for limit in ["It must never stop listening.", "I can't miss a notification.", "Never leave the oven on.", "I don't mind ads as long as it's free.", "It must always sync."] {
+            #expect(struck(limit) == [Vocabulary.unknown.symbol], "\(limit)")
+        }
+        // "Share my location" is what someone says who was asked what it must never do.
+        #expect(struck("Share my location with anyone.") == ["location.slash.fill"])
+        // Every one is struck out exactly once: by the symbol itself, or by a stroke drawn over it.
+        for barrier in Vocabulary.barriers { #expect(Vocabulary.needsStroke(barrier.symbol) != barrier.symbol.contains("slash"), "\(barrier.symbol)") }
+        #expect(!Vocabulary.needsStroke(Vocabulary.unknown.symbol))
     }
 
     @Test("reads only English, and finds nothing in the rest rather than something wrong", arguments: [
@@ -177,6 +232,11 @@ struct FindingPhrases {
         #expect(labels("Find any note in two seconds. A few weekends of work.", .success).contains("A few weekends of work"))
         #expect(labels("The median reply takes under an hour. A weekend or two.", .success) == ["median reply", "takes under an hour", "A weekend or two"])
         #expect(labels("A reviewer catches it before deploy. 6 hours.", .success).contains("6 hours"))
+        // Nor is it how often something happens, or when.
+        func time(_ success: String) -> [String] { PhraseFinder.find(in: success, role: .success).filter { $0.kind == .time }.map(\.label) }
+        #expect(time("Nobody works two weekends in a row. A fortnight.") == ["A fortnight"])
+        #expect(time("Give it three months. My first customer shows up on a weekend.") == ["three months"])
+        #expect(time("I spend an hour a week on it.") == ["an hour a week"])
     }
 
     @Test("a pin holds its place as more is said, and grows when its phrase does")
@@ -242,6 +302,23 @@ struct ReadingScenes {
         }
     }
 
+    @Test("a title never says the opposite of what they meant", arguments: [
+        // It isn't a task list, it mustn't share anything, and friends are the exception.
+        (Role.idea, "I'm not after a task list. I want to remember decisions."), (.idea, "I don't want another calendar."),
+        (.success, "Right now reviews sit for a week. By the summer they don't."), (.success, "Failure would be people forgetting their pills."),
+        (.boundaries, "Share my location with anyone."), (.boundaries, "Never show anyone's exact location. Except to friends I've picked."),
+    ])
+    func opposite(_ role: Role, _ answer: String) {
+        var answers = ["A diary.", "It works.", "No ads."]
+        answers[role.rawValue] = answer
+        #expect(Story.read(Self.interview((answers[0], answers[1], answers[2])))[role.rawValue].heading == .question(role.intake.text))
+    }
+
+    @Test("a title says what's wrong today when that's what it's for", arguments: ["I can't keep up with the laundry.", "No more running out of milk.", "I don't want to phone anyone.", "Something that doesn't nag my kids."])
+    func grievances(_ idea: String) {
+        #expect(Story.read(Self.interview((idea, "It works.", "No.")))[0].heading == .quote(idea))
+    }
+
     @Test("the object is something they named, and stays through all three")
     func objects() {
         #expect(Story.read(Self.interview(projects[1])).map(\.object?.symbol) == Array(repeating: "creditcard.fill", count: 3))
@@ -260,6 +337,10 @@ struct ReadingScenes {
         ("A test runner that shows what broke.", nil),
         ("A random forest that explains itself.", nil),
         ("An alert for interest rate hikes.", nil),
+        ("A calculator for a rent hike.", nil),
+        ("A script that restarts our servers.", nil),
+        ("Letters to my future self.", nil),
+        ("A thing for my brother's market stall.", nil),
         ("An app for hiking with dogs.", "figure.hiking"),
         ("A cooking timer for soups.", "fork.knife"),
         ("Something for gardening in small spaces.", "leaf.fill"),
@@ -274,7 +355,7 @@ struct ReadingScenes {
     }
 
     @Test("a place is drawn only when it's plainly where it happens", arguments: [
-        ("An audit trail for admins.", Vocabulary.Setting.hills), ("A boot camp planner for new hires.", .hills), ("A random forest that explains itself.", .hills), ("An alert for interest rate hikes.", .hills),
+        ("An audit trail for admins.", Vocabulary.Setting.hills), ("A boot camp planner for new hires.", .hills), ("A random forest that explains itself.", .hills), ("An alert for interest rate hikes.", .hills), ("A calculator for a rent hike.", .hills),
         ("An event bus for microservices.", .hills), ("A back office tool for clerks.", .hills), ("A trail of every edit.", .hills),
         ("A hiking app.", .trail), ("Trail conditions for mountain passes.", .trail), ("A checklist for winter camping.", .trail),
         ("Something for my commute.", .city), ("Which street has the next bus.", .city),

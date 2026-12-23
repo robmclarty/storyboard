@@ -38,7 +38,7 @@ public struct Story: Equatable, Sendable {
         if isDemo {
             return Role.allCases.map { role in
                 Story(
-                    role: role, heading: Demo.isUnchanged(texts[role.rawValue].text, role) ? .authored(Demo.headings[role.rawValue]) : heading(texts[role.rawValue], role, question: role.intake.text),
+                    role: role, heading: Demo.isUnchanged(texts[role.rawValue].text, role) ? .authored(Demo.headings[role.rawValue]) : heading(texts[role.rawValue], Words(texts[role.rawValue].text), role, question: role.intake.text),
                     isAnswered: texts[role.rawValue].isAnswered, setting: .trail, figure: .hiker, object: Vocabulary.Motif(word: "voice notes", symbol: "waveform"),
                     barriers: [Vocabulary.Barrier(symbol: "bell.slash.fill", needsStroke: false)]
                 )
@@ -53,38 +53,48 @@ public struct Story: Equatable, Sendable {
             let answer = texts[role.rawValue]
             let question = interview.questions.first { $0.role == role }?.text ?? role.intake.text
             return Story(
-                role: role, heading: heading(answer, role, question: question), isAnswered: answer.isAnswered, setting: setting, figure: figure, object: object,
-                barriers: role == .boundaries ? barriers(answer, words[role.rawValue]) : []
+                role: role, heading: heading(answer, words[role.rawValue], role, question: question), isAnswered: answer.isAnswered, setting: setting, figure: figure, object: object,
+                barriers: role == .boundaries && answer.isAnswered ? barriers(in: words[role.rawValue]) : []
             )
         }
     }
 
     /// A short sentence of theirs, or the phrase that says the most, or the question.
-    private static func heading(_ answer: Answer, _ role: Role, question: String) -> Heading {
+    private static func heading(_ answer: Answer, _ words: Words, _ role: Role, question: String) -> Heading {
         guard answer.isAnswered else { return .question(question) }
         let first = Sentences.around(Span(0, min(1, answer.text.utf16.count)), in: answer.text)
         // No longer than the longest question, which is set as a title too.
-        if first.count <= 64, first.count >= 4 { return .quote(first.capitalizedFirst) }
-        let wanted: [Phrase.Kind] = switch role {
-        case .idea: [.subject, .detail]
-        case .success: [.outcome]
-        case .boundaries: [.limit]
+        if first.count <= 64, first.count >= 4, saysItself(first, words, role) { return .quote(first.capitalizedFirst) }
+        let wanted: Phrase.Kind = switch role {
+        case .idea: .subject
+        case .success: .outcome
+        case .boundaries: .limit
         }
-        for kind in wanted {
-            // A label with something left out would make a title that says something else.
-            if let phrase = answer.phrases.first(where: { $0.kind == kind && $0.label.count <= 40 && $0.label.contains(" ") && !$0.label.contains("…") }) { return .quote(phrase.label.capitalizedFirst) }
-        }
-        return .question(question)
+        // A label with something left out would make a title that says something else.
+        let phrase = answer.phrases.first { $0.kind == wanted && $0.label.count <= 40 && $0.label.contains(" ") && !$0.label.contains("…") }
+        return phrase.map { .quote($0.label.capitalizedFirst) } ?? .question(question)
     }
 
-    private static func barriers(_ answer: Answer, _ words: Words) -> [Vocabulary.Barrier] {
-        // "Nothing comes to mind" forbids nothing, so nothing's struck out.
-        guard answer.isAnswered, !words.isNothing else { return [] }
-        let found = answer.phrases.filter { $0.kind == .limit }.map { phrase in
-            let said = words.tokens.filter { token in (phrase.action ?? phrase.span).overlaps(token.span) }
-            return Vocabulary.barrier(for: said)
+    /// Whether an answer's first sentence means what it says without its question or what comes after it.
+    private static func saysItself(_ first: String, _ words: Words, _ role: Role) -> Bool {
+        let end = words.tokens.firstIndex { $0.span.end > first.utf16.count } ?? words.tokens.count, said = words.tokens[..<end]
+        return switch role {
+        case .idea: !Words.saysWhatItIsnt(said)
+        // "Right now it takes all Sunday" isn't what success would look like.
+        case .success: !said.contains(where: \.isUnwanted)
+        // "Share my location", from someone asked what it must never do, reads as a wish. "Never share it. Except with my friends" is one limit.
+        case .boundaries: words.isNothing || !Words.isBare(said) && !words.isTakenBack(at: end)
         }
-        guard !found.isEmpty else { return [Vocabulary.barrier(for: words.tokens)] }
+    }
+
+    private static func barriers(in words: Words) -> [Vocabulary.Barrier] {
+        // "Nothing comes to mind" forbids nothing, so nothing's struck out.
+        guard !words.isNothing else { return [] }
+        let found = PhraseFinder.limits(in: words).map(\.barrier)
+        if found.isEmpty {
+            // "Share my location" answers the question straight. "I don't mind ads" and "it must always sync" don't.
+            return [Words.isBare(words.tokens) ? Vocabulary.barrier(for: words.tokens) : Vocabulary.unknown]
+        }
         return found.reduce(into: []) { kept, barrier in if kept.count < 2, !kept.contains(barrier) { kept.append(barrier) } }
     }
 }

@@ -20,7 +20,7 @@ public enum Vocabulary {
     /// Each word is here for its everyday sense, and only if that's nearly always the one meant. "Order", "event" and
     /// "tree" mean something else in too many projects.
     private static let things: [(symbol: String, words: Set<String>)] = [
-        ("book.closed.fill", ["journal", "diary", "notebook", "logbook", "log", "scrapbook"]),
+        ("book.closed.fill", ["journal", "diary", "notebook", "logbook", "log", "scrapbook", "journaling"]),
         ("waveform", ["voice", "audio", "podcast", "recording", "sound", "speech", "dictation", "microphone"]),
         ("figure.hiking", ["hike", "hiker", "hiking", "backpacker", "backpacking"]),
         ("music.note", ["music", "musician", "song", "melody", "guitar", "guitarist", "piano", "pianist", "violin", "violinist", "band", "chord", "choir", "drummer", "rehearsal", "playlist"]),
@@ -30,31 +30,31 @@ public enum Vocabulary {
         ("film.fill", ["video", "film", "movie", "footage"]),
         ("fork.knife", ["recipe", "cook", "cooking", "kitchen", "meal", "food", "dinner", "lunch", "restaurant", "ingredient", "chef", "baker", "baking", "bread"]),
         ("cup.and.saucer.fill", ["coffee", "tea", "cafe", "barista"]),
-        ("leaf.fill", ["garden", "gardener", "gardening", "plant", "seeds", "crops", "flower", "vegetable", "farm", "farmer", "compost"]),
+        ("leaf.fill", ["garden", "gardener", "gardening", "plant", "seeds", "crops", "flower", "vegetable", "farm", "farmer", "farming", "compost"]),
         ("pawprint.fill", ["dog", "cat", "pet", "animal", "puppy", "vet", "horse"]),
-        ("creditcard.fill", ["budget", "money", "expense", "invoice", "bill", "payment", "finance", "spending", "receipt", "bank", "rent", "tax"]),
+        ("creditcard.fill", ["budget", "budgeting", "money", "expense", "invoice", "invoicing", "bill", "payment", "finance", "spending", "receipt", "bank", "rent", "tax"]),
         ("cart.fill", ["shop", "shopping", "grocery", "groceries", "purchase", "shopper", "orders"]),
-        ("calendar", ["calendar", "schedule", "appointment", "booking", "meeting", "reservation", "shift", "rota"]),
+        ("calendar", ["calendar", "schedule", "scheduling", "appointment", "booking", "meeting", "reservation", "shift", "rota"]),
         ("checklist", ["task", "todo", "checklist", "chore", "list", "habit", "routine"]),
         ("envelope.fill", ["email", "mail", "inbox", "letter", "newsletter", "postcard"]),
-        ("bubble.left.and.bubble.right.fill", ["message", "chat", "conversation", "comment", "reply", "forum"]),
+        ("bubble.left.and.bubble.right.fill", ["message", "messaging", "chat", "conversation", "comment", "reply", "forum"]),
         ("iphone", ["phone", "iphone", "mobile"]),
         ("map.fill", ["map", "route", "location", "neighborhood", "neighbourhood"]),
         ("airplane", ["travel", "traveler", "traveller", "trip", "flight", "vacation", "holiday", "itinerary", "airport"]),
         ("car.fill", ["car", "driver", "driving", "parking", "vehicle", "garage", "mechanic"]),
-        ("bicycle", ["bike", "bicycle", "cycling", "cyclist"]),
-        ("tram.fill", ["train", "commute", "commuter", "transit", "subway", "tram"]),
+        ("bicycle", ["bike", "bicycle", "cycling", "cyclist", "biking"]),
+        ("tram.fill", ["train", "commute", "commuter", "commuting", "transit", "subway", "tram"]),
         ("figure.run", ["runner", "marathon", "jogger", "jogging"]),
         ("dumbbell.fill", ["workout", "gym", "fitness", "exercise", "lifter", "coach"]),
         ("cross.case.fill", ["health", "medication", "medicine", "doctor", "nurse", "patient", "clinic", "symptom", "pill", "therapist"]),
-        ("graduationcap.fill", ["classroom", "student", "teacher", "school", "lesson", "homework", "course", "tutor", "study", "exam", "learner"]),
-        ("figure.2.and.child.holdinghands", ["family", "parent", "kid", "child", "children", "baby", "toddler", "grandparent"]),
-        ("gamecontroller.fill", ["game", "gamer", "player", "puzzle", "chess"]),
-        ("terminal.fill", ["code", "coder", "developer", "programmer", "repo", "repository", "api", "terminal", "command", "script", "cli", "compiler", "database", "server", "deploy", "bug"]),
+        ("graduationcap.fill", ["classroom", "student", "teacher", "school", "lesson", "homework", "course", "tutor", "tutoring", "study", "studying", "exam", "learner"]),
+        ("figure.2.and.child.holdinghands", ["family", "parent", "parenting", "kid", "child", "children", "baby", "toddler", "grandparent"]),
+        ("gamecontroller.fill", ["game", "gamer", "gaming", "player", "puzzle", "chess"]),
+        ("terminal.fill", ["code", "coder", "coding", "developer", "programmer", "repo", "repository", "api", "terminal", "command", "cli", "compiler", "database", "deploy", "bug"]),
         ("chart.bar.fill", ["data", "chart", "report", "dashboard", "metric", "analytics", "statistic", "spreadsheet", "analyst"]),
         ("doc.text.fill", ["document", "contract", "form", "paper", "file", "proposal", "resume", "lawyer"]),
         ("house.fill", ["home", "house", "apartment", "renter", "landlord", "tenant", "roommate"]),
-        ("person.3.fill", ["team", "teammate", "group", "club", "community", "volunteer", "crew", "neighbor", "neighbour"]),
+        ("person.3.fill", ["team", "teammate", "group", "club", "community", "volunteer", "volunteering", "crew", "neighbor", "neighbour"]),
         ("cloud.sun.fill", ["weather", "rain", "storm", "temperature"]),
         ("wrench.and.screwdriver.fill", ["repair", "fix", "maintenance", "handyman", "plumber"]),
         ("shippingbox.fill", ["inventory", "warehouse", "shipment", "package", "parcel", "delivery"]),
@@ -78,31 +78,36 @@ public enum Vocabulary {
 
     /// Two words that mean something other than what either would be drawn as.
     private static let sayings: Set<String> = [
-        "of course", "third party", "first party", "other word", "the art", "form of", "in flight", "round trip", "hot dog", "rate hike", "price hike", "fare hike",
-        "user story", "test runner", "task runner", "job runner", "screen reader", "card reader", "media player", "game mechanic", "device driver", "test driver", "database driver",
+        "of course", "third party", "first party", "other word", "the art", "form of", "in flight", "round trip", "hot dog", "rate hike", "price hike", "fare hike", "rent hike", "pay hike", "tax hike",
+        "user story", "test runner", "task runner", "job runner", "ci runner", "build runner", "hosted runner", "screen reader", "card reader", "media player", "game mechanic", "device driver", "test driver", "database driver",
         "health check", "home page", "home screen", "home directory", "home folder", "home button", "home tab", "data warehouse", "continuous delivery", "random forest", "car park", "theme park",
         "parent process", "parent directory", "parent node", "parent class", "child process", "child node", "child class", "child element", "hash map", "source map", "api route",
         "docker image", "container image", "disk image", "system image", "base image", "error budget", "time budget", "performance budget", "food bank", "blood bank", "power bank", "question bank",
-        "zip code", "postal code", "area code", "dress code", "qr code", "promo code", "discount code", "coupon code", "color code", "power plant", "server farm", "meter reading", "sensor reading",
+        "zip code", "postal code", "area code", "dress code", "qr code", "promo code", "discount code", "coupon code", "color code", "power plant", "server farm", "meter reading", "sensor reading", "keep track", "lose track", "on call", "in line", "at hand", "by hand", "in hand",
         "audit trail", "paper trail", "data trail", "money trail", "boot camp", "training camp",
     ]
 
     static let barriers: [(symbol: String, needsStroke: Bool, words: Set<String>)] = [
+        ("trash.slash.fill", false, ["delete", "lose", "erase", "overwrite", "forget", "discard", "destroy", "wipe"]),
         ("location.slash.fill", false, ["location", "gps", "whereabouts", "address"]),
         ("bell.slash.fill", false, ["notification", "notify", "interrupt", "interruption", "alert", "ping", "nag", "buzz", "remind", "distract"]),
-        ("trash.slash.fill", false, ["delete", "lose", "erase", "overwrite", "forget", "discard", "destroy", "wipe"]),
+        ("megaphone.fill", true, ["ad", "ads", "advert", "advertise", "advertising", "promote", "spam"]),
         ("mic.slash.fill", false, ["record", "listen", "eavesdrop", "microphone"]),
         ("icloud.slash.fill", false, ["cloud", "upload", "sync", "syncing", "server", "backup"]),
         ("wifi.slash", false, ["internet", "network", "online", "connection", "wifi"]),
         ("eye.slash.fill", false, ["track", "tracking", "spy", "watch", "see", "show", "reveal", "expose", "surveil"]),
         ("speaker.slash.fill", false, ["sound", "noise", "loud", "play", "beep", "autoplay"]),
-        ("megaphone.fill", true, ["ad", "ads", "advert", "advertise", "advertising", "promote", "spam"]),
         ("creditcard.fill", true, ["charge", "pay", "sell", "subscription", "bill", "cost", "money", "spend", "buy"]),
         ("tortoise.fill", true, ["slow", "lag", "wait", "stall"]),
         ("exclamationmark.triangle.fill", true, ["crash", "break", "freeze", "corrupt", "fail", "lock"]),
         ("envelope.fill", true, ["email", "mail", "message"]),
-        ("paperplane.fill", true, ["share", "send", "post", "publish", "leak", "forward", "leave"]),
+        ("paperplane.fill", true, ["share", "send", "post", "publish", "leak", "forward"]),
     ]
+
+    /// To be forbidden these is to be told to go on with something. Struck out, the bell in "never miss a notification" would say the opposite.
+    private static let hindrances: Set<String> = ["stop", "miss", "skip", "hide", "block", "drop", "ignore", "pause", "mute", "delay", "prevent", "refuse", "withhold"]
+    /// What something can leave when it's sent away. "Leave the oven on" sends nothing.
+    private static let holders: Set<String> = ["phone", "laptop", "computer", "device", "machine", "mac", "server", "house", "home", "building", "network", "company", "team", "school", "country"]
 
     /// Words for whoever it's for. A picture of what they'd use says more, so these come second.
     private static let people: Set<String> = [
@@ -112,7 +117,7 @@ public enum Vocabulary {
         "student", "teacher", "tutor", "learner", "beginner", "newcomer", "graduate", "intern", "apprentice", "parent", "mom", "mum", "mother", "dad", "father", "kid", "child", "children", "baby", "toddler", "teenager", "teen",
         "grandparent", "grandma", "grandpa", "son", "daughter", "wife", "husband", "partner", "couple", "sibling", "brother", "sister", "man", "men", "woman", "women", "boy", "girl", "adult", "senior", "elder",
         "gamer", "player", "coder", "developer", "programmer", "engineer", "tester", "reviewer", "maintainer", "contributor", "admin", "administrator", "operator", "analyst", "scientist", "researcher", "lawyer", "accountant",
-        "manager", "boss", "founder", "owner", "employee", "colleague", "coworker", "worker", "freelancer", "contractor", "recruiter", "candidate", "applicant", "hire", "clerk", "cashier", "seller", "buyer", "customer", "clients",
+        "manager", "boss", "founder", "owner", "employee", "colleague", "coworker", "worker", "freelancer", "contractor", "recruiter", "candidate", "applicant", "hires", "clerk", "cashier", "seller", "buyer", "customer", "clients",
         "users", "member", "subscriber", "organizer", "organiser", "renter", "landlord", "tenant", "roommate", "resident", "citizen", "immigrant", "refugee", "team", "teammate", "volunteer", "crew", "neighbor", "neighbour",
         "plumber", "electrician", "carpenter", "handyman", "builder", "artist", "painter", "designer", "illustrator", "knitter", "quilter", "collector", "hobbyist", "maker", "librarian", "birder", "birdwatcher",
         "guest", "sailor", "surfer", "angler", "camper", "caregiver", "friend", "family", "stargazer", "person", "people",
@@ -139,7 +144,13 @@ public enum Vocabulary {
         return nil
     }
 
-    private static func symbol(for token: Words.Token) -> String? { symbols[token.lower] ?? symbols[token.lemma] }
+    /// Letters are as likely to be learned as sent, and readings to come off a meter.
+    private static let ambiguous: Set<String> = ["letters", "readings"]
+
+    private static func symbol(for token: Words.Token) -> String? {
+        // "Training a puppy" comes back to a train, so a word like that has to be here as it is.
+        symbols[token.lower] ?? (token.lower.hasSuffix("ing") || ambiguous.contains(token.lower) ? nil : symbols[token.lemma])
+    }
 
     static func symbol(for tokens: [Words.Token], kind: Phrase.Kind) -> String {
         if let symbol = tokens.lazy.filter(\.isNamed).compactMap(symbol).first { return symbol }
@@ -152,17 +163,26 @@ public enum Vocabulary {
         }
     }
 
-    /// Words for something else when they name a thing. To share health records isn't to record anything.
-    private static let acts: Set<String> = ["record", "watch", "show", "play", "post", "share", "charge", "track", "lock", "break", "leave", "wait"]
+    /// Words for something else when they name a thing. To share health records isn't to record anything, just as sounding rude makes no sound.
+    private static let acts: Set<String> = ["record", "watch", "show", "play", "post", "share", "charge", "track", "lock", "break", "leave", "wait", "stop", "drop", "block", "delay"]
 
     /// What stands for a forbidden action. One it doesn't know gets a raised hand and no claim about what it is.
     static func barrier(for tokens: [Words.Token]) -> Barrier {
-        let said = tokens.enumerated().filter { $0.offset == 0 || !$0.element.isNoun || !acts.contains($0.element.lemma) }.map(\.element.lemma)
+        let said = tokens.enumerated().filter { !($0.element.isVerb && $0.element.lemma == "sound") && ($0.offset == 0 || !$0.element.isNoun || !acts.contains($0.element.lemma)) }.map(\.element.lemma)
+        // "Never forget to remind me" is as much of a reminder as "never stop reminding me".
+        let isGoingOn = said.contains(where: hindrances.contains) || zip(said, said.dropFirst()).contains { ["fail", "forget"].contains($0) && $1 == "to" }
+        if isGoingOn { return unknown }
         for entry in barriers where said.contains(where: entry.words.contains) {
             return Barrier(symbol: entry.symbol, needsStroke: entry.needsStroke)
         }
-        return Barrier(symbol: "hand.raised.fill", needsStroke: false)
+        return said.contains("leave") && said.contains(where: holders.contains) ? Barrier(symbol: "paperplane.fill", needsStroke: true) : unknown
     }
+
+    /// Whether what stands for a forbidden action comes without a stroke through it, so one has to be drawn.
+    public static func needsStroke(_ symbol: String) -> Bool { barriers.contains { $0.symbol == symbol && $0.needsStroke } }
+
+    /// A raised hand, which says only that there's a limit.
+    static let unknown = Barrier(symbol: "hand.raised.fill", needsStroke: false)
 
     /// Where the hills are, when the answers say so.
     public enum Setting: Equatable, Sendable { case hills, trail, city }
