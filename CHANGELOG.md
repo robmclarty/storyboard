@@ -1,9 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 — 2026-12-23
+
+Talk an idea through in a native Mac app, read the exact plan before it's written and export it for Runciter.
 
 ### Added
 
+- [Storyboard Studio](apps/StoryboardStudio/README.md) is a native Mac app for the planner. Talk or type through three questions, see your words as a map and three illustrated scenes, and correct any phrase. Then read the exact file before it's written. Speech is recognized on your Mac, and no audio is kept or sent. The app runs the planner's own CLI, so an interview can start at the terminal and finish in the app. Build it with `apps/StoryboardStudio/scripts/build` on macOS 26.
+- `storyboard preview` shows the staged plan word for word, where it would go and what `keyframes check` makes of it. It writes nothing. `storyboard turn --accept --revision` publishes the text you read, or refuses if the plan has changed since.
+- For front ends, `turn --json --progress` reports each step on stderr, and `status --json` includes what the person has said so far.
 - Studio: **Export for Runciter…** (⇧⌘E) shows the two files Runciter would get from a written plan, `keyframes.md` and `storyboard.json`. You can correct the goal, the budget and each milestone first. Words that came from something you corrected, and that you haven't touched, follow your correction. Both files go in a new folder you choose, outside the project and outside any Git checkout. If you chose a folder inside a checkout, the message names the checkout, such as your home folder, so you know which one to choose outside of. Nothing is sent to Runciter. Cancelling or leaving the sheet with corrections in it asks first, including Escape and going back to your idea from the example.
 - `storyboard-export`, in `apps/StoryboardExport`, does the same from the command line. It checks that `keyframes.md` is the plan in a `storyboard preview --json`, but not that anyone accepted it.
 - `storyboard preview` shows a plan that was already accepted, the same way it shows a staged one, while `keyframes.md` is still exactly what was accepted. In text it says that this is the accepted plan and whether it still passes `keyframes check`. It still writes nothing and never moves the session on. If the file has been edited or removed, it refuses and says which.
@@ -11,8 +16,13 @@
 
 ### Fixed
 
+- Stopping `storyboard` with Ctrl-C or a signal also ends the model command it started, which used to go on working and spending.
 - Studio: ⌘Z and ⇧⌘Z undo typing in the export sheet and in Settings. Over either one, ⌘Z no longer undoes a step of the idea behind it.
 - Studio: the demo's plan states its budget as “Budget: two weekends.”, so the export reads it with nothing left to fill in.
+
+### Internal
+
+- Both apps have their own builds and tests, which `pnpm check` doesn't run. Tests that open windows start only with `RUN_GUI_TESTS=1` on that one command.
 
 ## v0.3.0 — 2026-12-16
 

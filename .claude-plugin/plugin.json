@@ -1,7 +1,7 @@
 {
   "name": "storyboard",
   "displayName": "storyboard",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Interviews a person broad to narrow, then drafts the intent, spec, design and map the rest of the toolchain builds from.",
   "author": {
     "name": "Rob McLarty",
