@@ -2,6 +2,16 @@
 
 Instructions for any coding agent working in this repository.
 
+## Desktop tests
+
+Keep tests off the user's desktop. Use `apps/StoryboardStudio/scripts/test`
+without the opt-in. Leave window tests, captures and benchmarks for a separate run.
+Only set `RUN_GUI_TESTS=1` on an individual command when the user has
+explicitly agreed to visible testing for that run. An idle screen is not
+consent. This includes temporary scripts, separate checkouts and direct
+binary launches. Do not export the flag in a profile or enable a GUI
+fallback after a headless failure. Report skipped window checks separately.
+
 ## What this is
 
 storyboard interviews a person broad to narrow, then drafts the intent, spec, design and map the
