@@ -514,15 +514,9 @@ struct ExportSheets {
     }
 
     private func press(_ key: Front.Key, _ held: NSEvent.ModifierFlags = [], in sheet: NSWindow) {
-        let event = NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: sheet.windowNumber, context: nil,
-            characters: key.characters, charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
-        )!
+        let event = Front.event(key, held, in: sheet)
         if !sheet.performKeyEquivalent(with: event) { sheet.sendEvent(event) }
     }
-
-    /// The field that shows `text`.
-    private func field(_ text: String, in view: NSView) -> NSTextField? { (view as? NSTextField).flatMap { $0.stringValue == text ? $0 : nil } ?? view.subviews.lazy.compactMap { field(text, in: $0) }.first }
 
     /// The app with this planner's plan written, and a window for the sheet to open over.
     private func ready(_ planner: OnePlan) async throws -> (studio: Studio, host: Host) {
@@ -553,7 +547,7 @@ struct ExportSheets {
         try await until("the sheet to close") { host.attachedSheet == nil }
     }
 
-    @Test("⌘Z undoes typing in a field of the sheet, and never a step of the idea behind it")
+    @Test("⌘Z undoes typing in a field of the sheet, in what's written as well as what shows, and never a step of the idea behind it")
     func undo() async throws {
         let planner = try OnePlan(example("keyframes.md"))
         defer { planner.close() }
@@ -562,14 +556,18 @@ struct ExportSheets {
         studio.openExport()
         let sheet = try #require(host.attachedSheet)
         #expect(Commands.typing(in: sheet) == nil && !Commands.isIdeaWindow(sheet), "with no field chosen, ⌘Z has nothing here to undo")
-        let budget = try #require(field("Two Saturdays", in: sheet.contentView!))
+        let budget = try #require(Front.field("Two Saturdays", in: sheet.contentView))
         sheet.makeFirstResponder(budget)
         let typing = try #require(Commands.typing(in: sheet))
         typing.insertText("Three Saturdays", replacementRange: NSRange(location: 0, length: 13))
         try await until("the correction") { studio.idea.exporting?.review.project.budget == "Three Saturdays" }
         #expect(typing.undoManager?.canUndo == true)
-        typing.undoManager?.undo()
-        try await until("the undo") { studio.idea.exporting?.review.project.budget == "Two Saturdays" }
+        for (words, held) in [("Two Saturdays", .command), ("Three Saturdays", [.command, .shift]), ("Two Saturdays", .command)] as [(String, NSEvent.ModifierFlags)] {
+            #expect(Front.choose(.letter("z"), held, in: sheet, of: studio))
+            try await until("\(words) in what's written") { studio.idea.exporting?.review.project.budget == words }
+            #expect(budget.stringValue == words)
+        }
+        #expect(studio.idea.exporting?.isCorrected == false, "undone, so there's nothing to ask about")
         studio.idea.cancelExport()
         try await until("the sheet to close") { host.attachedSheet == nil }
     }
@@ -596,7 +594,7 @@ struct ExportSheets {
         #expect(spoken.contains { $0.value.contains("Nothing is sent to Runciter") })
 
         // What's typed is what's written.
-        let budget = try #require(field("Two Saturdays", in: sheet.contentView!))
+        let budget = try #require(Front.field("Two Saturdays", in: sheet.contentView))
         sheet.makeFirstResponder(budget)
         try #require(sheet.firstResponder as? NSTextView).insertText("Three Saturdays", replacementRange: NSRange(location: 0, length: 13))
         sheet.contentView!.layoutSubtreeIfNeeded()
@@ -621,6 +619,92 @@ struct ExportSheets {
         try await until("the second sheet to close") { host.attachedSheet == nil }
         #expect(studio.idea.exporting == nil)
         #expect(try names(in: planner.elsewhere) == ["trail-journal"])
+    }
+}
+}
+
+/// What the app itself does about corrections that only the sheet holds, in its own window.
+extension InTheWindow {
+@MainActor @Suite("Leaving the export sheet")
+struct LeavingTheSheet {
+    /// Counts how often the app is asked to quit. It never agrees, since that would end the tests.
+    private final class Quitting: NSObject, NSApplicationDelegate {
+        var asked = 0
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            asked += 1
+            return .terminateCancel
+        }
+    }
+
+    /// The app with its window open, and this planner's plan in the export sheet with one correction.
+    private func corrected(_ planner: OnePlan) async throws -> (app: StudioApp, studio: Studio, window: NSWindow, sheet: NSWindow) {
+        let studio = Shots.studio(), app = StudioApp(Launch(["--size", "900x700"]), studio: studio), window = app.openWindow()
+        window.ignoresMouseEvents = true
+        studio.show(try await written(by: planner))
+        studio.openExport()
+        studio.idea.correctExport(\.project.goal, to: "Hikers hear their own notes again.")
+        return (app, studio, window, try #require(window.attachedSheet))
+    }
+
+    private func button(_ title: String, in view: NSView?) -> NSButton? {
+        guard let view else { return nil }
+        return (view as? NSButton).flatMap { $0.title == title ? $0 : nil } ?? view.subviews.lazy.compactMap { button(title, in: $0) }.first
+    }
+
+    @Test("the question opens over the sheet. Return chooses nothing, Escape keeps the sheet as it was, and agreeing closes both")
+    func question() async throws {
+        let planner = try OnePlan(example("keyframes.md"))
+        defer { planner.close() }
+        let (app, studio, window, sheet) = try await corrected(planner)
+        defer { withExtendedLifetime(app) { window.orderOut(nil) } }
+        let before = try #require(studio.idea.exporting)
+
+        func ask() async throws -> NSWindow {
+            studio.cancelExport()
+            try await until("the question") { sheet.attachedSheet != nil }
+            #expect(window.attachedSheet === sheet, "over the sheet, not in its place")
+            return try #require(sheet.attachedSheet)
+        }
+        func press(_ key: Front.Key, in question: NSWindow) {
+            let event = Front.event(key, in: question)
+            if !question.performKeyEquivalent(with: event) { question.sendEvent(event) }
+        }
+
+        // Return chooses nothing, and Escape is Cancel.
+        let first = try await ask()
+        press(.enter, in: first)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(sheet.attachedSheet === first && studio.idea.exporting == before)
+        press(.escape, in: first)
+        try await until("the question to close") { sheet.attachedSheet == nil }
+        #expect(window.attachedSheet === sheet && studio.idea.exporting == before)
+
+        let question = try await ask()
+        try #require(button("Close Export", in: question.contentView)).performClick(nil)
+        try await until("the sheet to close") { window.attachedSheet == nil }
+        #expect(studio.idea.exporting == nil)
+    }
+
+    @Test("the app doesn't quit while the sheet is open, so what was corrected there isn't lost")
+    func quitting() async throws {
+        let planner = try OnePlan(example("keyframes.md"))
+        defer { planner.close() }
+        let (app, studio, window, sheet) = try await corrected(planner)
+        defer { withExtendedLifetime(app) { window.orderOut(nil) } }
+        let before = try #require(studio.idea.exporting), quitting = Quitting(), usual = NSApp.delegate
+        NSApp.delegate = quitting
+        defer { NSApp.delegate = usual }
+        try #require(NSApp.delegate === quitting)
+
+        NSApp.terminate(nil)
+        #expect(quitting.asked == 0, "the system refuses before it asks the app")
+        #expect(window.attachedSheet === sheet && studio.idea.exporting == before)
+
+        // With the sheet gone it does ask, so it was the sheet that kept it.
+        studio.idea.cancelExport()
+        try await until("the sheet to close") { window.attachedSheet == nil }
+        NSApp.terminate(nil)
+        #expect(quitting.asked == 1)
     }
 }
 }

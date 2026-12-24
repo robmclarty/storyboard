@@ -14,22 +14,27 @@ final class Front {
 
     /// It works as it does with the person's attention, wherever that really is.
     final class KeyWindow: StudioWindow {
-        override func makeKeyAndOrderFront(_ sender: Any?) {
-            guard ProcessInfo.processInfo.environment["RUN_GUI_TESTS"] == "1" else {
-                Issue.record("Only opted-in tests may show a Studio window")
-                return
-            }
-            super.makeKeyAndOrderFront(sender)
-        }
-
+        override func makeKeyAndOrderFront(_ sender: Any?) { if mayShow() { super.makeKeyAndOrderFront(sender) } }
         override var isKeyWindow: Bool { true }
         override var isMainWindow: Bool { true }
+    }
+
+    /// The same, for the plain window that Settings opens in.
+    final class KeyForm: NSWindow {
+        override func makeKeyAndOrderFront(_ sender: Any?) { if mayShow() { super.makeKeyAndOrderFront(sender) } }
+        override var isKeyWindow: Bool { true }
+    }
+
+    private static func mayShow() -> Bool {
+        let isAllowed = ProcessInfo.processInfo.environment["RUN_GUI_TESTS"] == "1"
+        if !isAllowed { Issue.record("Only opted-in tests may show a Studio window") }
+        return isAllowed
     }
 
     init(_ studio: Studio, size: CGSize = CGSize(width: 1200, height: 820), still: RootView.Still? = nil) {
         self.studio = studio
         let app = NSApplication.shared
-        app.mainMenu = Commands.menu(for: studio)
+        app.mainMenu = Commands.menu(for: studio, over: { [weak window] in window })
         // SwiftUI keeps no accessibility tree until something asks for one.
         app.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: NSNumber(value: true), with: "AXEnhancedUserInterface")
         window.onKey = { studio.press($0) }
@@ -83,12 +88,21 @@ final class Front {
         }
     }
 
-    /// Presses a key as the app would get it: the menus have first go at a shortcut, and whatever has the keyboard gets the rest.
-    func press(_ key: Key, _ held: NSEvent.ModifierFlags = []) {
-        let event = NSEvent.keyEvent(
+    static func event(_ key: Key, _ held: NSEvent.ModifierFlags = [], in window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: held, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: key.characters, charactersIgnoringModifiers: key.characters, isARepeat: false, keyCode: key.code
         )!
+    }
+
+    /// Presses a shortcut while `window` has the keyboard, and says whether one of the app's menus took it.
+    static func choose(_ key: Key, _ held: NSEvent.ModifierFlags = .command, in window: NSWindow, of studio: Studio) -> Bool {
+        Commands.menu(for: studio, over: { window }).performKeyEquivalent(with: event(key, held, in: window))
+    }
+
+    /// Presses a key as the app would get it: the menus have first go at a shortcut, and whatever has the keyboard gets the rest.
+    func press(_ key: Key, _ held: NSEvent.ModifierFlags = []) {
+        let event = Self.event(key, held, in: window)
         if held.contains(.command) {
             if !window.performKeyEquivalent(with: event) { NSApp.mainMenu?.performKeyEquivalent(with: event) }
         } else {
@@ -104,6 +118,12 @@ final class Front {
 
     /// The editor that's open, if it has the keyboard. One that's fading out doesn't count.
     var editor: EditorView? { (window.firstResponder as? EditorView).flatMap { $0.isEditable && $0.isLive() ? $0 : nil } }
+
+    /// The field of a form that shows `text`.
+    static func field(_ text: String, in view: NSView?) -> NSTextField? {
+        guard let view else { return nil }
+        return (view as? NSTextField).flatMap { $0.stringValue == text ? $0 : nil } ?? view.subviews.lazy.compactMap { field(text, in: $0) }.first
+    }
 
     // MARK: What's there
 

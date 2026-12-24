@@ -12,7 +12,7 @@ struct Settings {
     /// The settings window, over an Ollama that has what the test says.
     @MainActor private final class Window {
         let studio: Studio
-        let window = Front.KeyWindow(isReference: false)
+        let window = Front.KeyForm(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         var isDone = false
         /// What Ollama has, or nil while it isn't running.
         var models: [Ollama.Model]?
@@ -40,8 +40,7 @@ struct Settings {
 
         /// The Return key, which is Save's.
         func save() {
-            let enter = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!
-            window.performKeyEquivalent(with: enter)
+            window.performKeyEquivalent(with: Front.event(.enter, in: window))
         }
 
         func close() {
@@ -89,6 +88,22 @@ struct Settings {
         try await until("the shell's own") { settings.fields == ["mini.local", "small", ""] }
         settings.studio.use(ModelSettings(ollamaHost: " other.local ", frontierModel: "  "))
         #expect(settings.studio.models == ModelSettings(localModel: "small", ollamaHost: "other.local"))
+    }
+
+    @Test("⌘Z takes typing back in what's saved as well as what shows")
+    func undo() async throws {
+        let settings = await Window(models: nil, shell: ["STORYBOARD_LOCAL_MODEL": "small", "OLLAMA_HOST": "mini.local"])
+        defer { settings.close() }
+        try await until("the field") { Front.field("small", in: settings.window.contentView) != nil }
+        let field = try #require(Front.field("small", in: settings.window.contentView))
+        settings.window.makeFirstResponder(field)
+        let typing = try #require(Commands.typing(in: settings.window))
+        typing.insertText("large", replacementRange: NSRange(location: 0, length: 5))
+        try await until("what was typed") { settings.fields == ["mini.local", "large", ""] }
+        #expect(Front.choose(.letter("z"), in: settings.window, of: settings.studio))
+        #expect(field.stringValue == "small")
+        settings.save()
+        #expect(settings.isDone && settings.studio.models.localModel == "small")
     }
 
     @Test("Ollama can be opened from here, and what it has is filled in once it answers")

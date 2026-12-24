@@ -74,8 +74,12 @@ private final class MenuBar: NSMenu {
 enum Commands {
     static let enter = "\r", left = String(UnicodeScalar(NSLeftArrowFunctionKey)!), right = String(UnicodeScalar(NSRightArrowFunctionKey)!)
 
-    static func menu(for studio: Studio) -> NSMenu {
+    /// `front` is the window that has the keyboard, which a test gives itself.
+    static func menu(for studio: Studio, over front: @escaping () -> NSWindow? = { NSApp.keyWindow }) -> NSMenu {
         let bar = MenuBar()
+        /// The editor that has the keyboard, if one does.
+        var editor: NSTextView? { typing(in: front()) }
+        var isOverIdea: Bool { isIdeaWindow(front()) }
         func add(_ title: String, _ items: [NSMenuItem]) -> NSMenu {
             let menu = NSMenu(title: title), holder = NSMenuItem()
             items.forEach(menu.addItem)
@@ -111,9 +115,9 @@ enum Commands {
         ])
         _ = add("Edit", [
             Command("Undo", "z", name: { "Undo" + (editor?.undoManager.flatMap { $0.canUndo ? " Typing" : nil } ?? (isOverIdea ? studio.idea.undoName.map { " \($0)" } : nil) ?? "") }, when: { editor?.undoManager?.canUndo ?? (isOverIdea && studio.idea.canUndo) }) {
-                if let typing = editor?.undoManager, typing.canUndo { typing.undo() } else if isOverIdea { studio.idea.undo() }
+                if let editor, editor.undoManager?.canUndo == true { step(editor) { $0.undo() } } else if isOverIdea { studio.idea.undo() }
             },
-            Command("Redo", "z", [.command, .shift], when: { editor?.undoManager?.canRedo ?? false }) { editor?.undoManager?.redo() }, .separator(),
+            Command("Redo", "z", [.command, .shift], when: { editor?.undoManager?.canRedo ?? false }) { if let editor { step(editor) { $0.redo() } } }, .separator(),
             system("Cut", #selector(NSText.cut(_:)), "x"), system("Copy", #selector(NSText.copy(_:)), "c"), system("Paste", #selector(NSTextView.pasteAsPlainText(_:)), "v"),
             system("Select All", #selector(NSText.selectAll(_:)), "a"), .separator(),
             Command("Copy My Answers", when: { studio.idea.brief.hasContent }) { studio.copyAnswers() },
@@ -235,16 +239,20 @@ enum Commands {
 
     private static func canReply(_ idea: Idea) -> Bool { idea.place == .plan && idea.replyID != nil && idea.remark == nil && idea.work == nil }
 
-    /// The editor that has the keyboard, if one does.
-    private static var editor: NSTextView? { typing(in: NSApp.keyWindow) }
-    private static var isOverIdea: Bool { isIdeaWindow(NSApp.keyWindow) }
-
     /// The typing ⌘Z and ⇧⌘Z belong to: an answer being written, or any field in the export sheet or Settings.
     static func typing(in window: NSWindow?) -> NSTextView? {
         guard let text = window?.firstResponder as? NSTextView else { return nil }
         if let answer = text as? EditorView { return answer.isLive() ? answer : nil }
         // In the idea's own window, only an answer's editor has typing of its own to undo, as before.
         return text.isEditable && !isIdeaWindow(window) ? text : nil
+    }
+
+    /// Takes typing back or forward a step. A field shows that by itself but doesn't pass it on, so what's exported or
+    /// saved would keep the words that were undone.
+    private static func step(_ typing: NSTextView, _ move: (UndoManager) -> Void) {
+        guard let steps = typing.undoManager else { return }
+        move(steps)
+        if typing.isFieldEditor { typing.didChangeText() }
     }
 
     /// A step of the idea is undone only in its own window. Over a sheet or in Settings it would change something out of sight.

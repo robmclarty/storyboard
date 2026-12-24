@@ -397,6 +397,26 @@ struct Keyboard {
         #expect(project.written == plan.text)
     }
 
+    @Test("⌘Z takes typing back in the answer that's kept as well as what shows")
+    func undoTyping() async throws {
+        let studio = Shots.studio()
+        studio.showOwnIdea()
+        let front = Front(studio)
+        defer { front.close() }
+        front.press(.letter("e"), .command)
+        try await until("the editor to have the keyboard") { front.settle(); return front.editor != nil }
+        front.type("A map.")
+        let editor = try #require(front.editor)
+        #expect(editor.string == "A map.")
+        front.press(.letter("z"), .command)
+        #expect(editor.string.isEmpty)
+        front.press(.letter("z"), [.command, .shift])
+        #expect(editor.string == "A map.")
+        front.press(.letter("z"), .command)
+        front.press(.enter, .command)
+        #expect(studio.own.brief.answers[0].text.isEmpty)
+    }
+
     @Test("Escape backs out of each thing in turn, and Space does nothing while an editor is open")
     func escape() async throws {
         let studio = Shots.studio()
