@@ -549,7 +549,10 @@ struct Planning {
     func demo() async throws {
         let planner = DemoPlanner(pace: .zero)
         defer { try? FileManager.default.removeItem(at: planner.project.deletingLastPathComponent()) }
-        let idea = Idea(isDemo: true, planner: planner, demoPace: .milliseconds(1), microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
+        // Every word as soon as the last is in, so a busy Mac waits on the work and not on a clock.
+        let prompter = Prompter()
+        prompter.flow()
+        let idea = Idea(isDemo: true, planner: planner, demoCue: { await prompter.cue() }, microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
         for index in 0..<3 {
             if index == 0 { idea.playDemo() } else { idea.next() }
             try await until("answer \(index + 1)") { idea.isDemoLineDone }
@@ -568,7 +571,7 @@ struct Planning {
         idea.sendAnswers()
         await idea.workSettled()
         let preview = try await passAll(idea)
-        #expect(preview.text.contains("Budget two Saturdays."))
+        #expect(preview.text.contains("Budget: two Saturdays."))
         idea.write()
         await idea.workSettled()
         guard case .written(let path, _) = idea.standing else { Issue.record("\(idea.standing)"); return }

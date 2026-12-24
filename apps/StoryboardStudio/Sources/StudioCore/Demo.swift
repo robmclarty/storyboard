@@ -48,9 +48,9 @@ public enum Demo {
         let isKnownSuccess = success.hasPrefix(Demo.answers[1].replacingOccurrences(of: Demo.time + ".", with: ""))
         var lines = ["# Trail journal", "", "## Intent", ""]
         if isUnchanged(idea, .idea), !idea.isEmpty {
-            lines += ["Solo hikers leave voice notes along a trail and hear them again", "when they return to the same spot.\(isKnownSuccess ? " Budget \(time)" : "")"]
+            lines += ["Solo hikers leave voice notes along a trail and hear them again", "when they return to the same spot.\(isKnownSuccess ? " Budget: \(time)" : "")"]
         } else {
-            lines += [idea.isEmpty ? "What it is, and who it’s for, is still open." : idea] + (isKnownSuccess ? ["Budget \(time)"] : [])
+            lines += [idea.isEmpty ? "What it is, and who it’s for, is still open." : idea] + (isKnownSuccess ? ["Budget: \(time)"] : [])
         }
         if !limits.isEmpty {
             lines += ["", "## Constraints", ""]

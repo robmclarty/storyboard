@@ -370,13 +370,18 @@ struct Answering {
 
     @Test("the demo speaks its three answers, pauses partway and carries on, and never opens a microphone")
     func demo() async throws {
-        let idea = Idea(isDemo: true, demoPace: .milliseconds(2), microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
+        let prompter = Prompter()
+        let idea = Idea(isDemo: true, demoCue: { await prompter.cue() }, microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
+        let sixWords = Demo.answers[0].split(separator: " ").prefix(6).joined(separator: " ")
         idea.playDemo()
-        try await until("some words") { idea.brief.answers[0].text.count > 20 }
+        prompter.allow(6)
+        try await until("six words") { idea.brief.answers[0].text == sixWords }
+        // The seventh word waits for the test, so the pause always lands partway.
         idea.toggleDictation()
+        prompter.flow()
         try await until("the pause") { idea.listening == nil }
         let partway = idea.brief.answers[0].text
-        #expect(Demo.answers[0].hasPrefix(partway) && partway != Demo.answers[0])
+        #expect(partway == sixWords && Demo.answers[0].hasPrefix(partway) && partway != Demo.answers[0])
         for index in 0..<3 {
             if index == 0 { idea.playDemo() } else { idea.next() }
             try await until("answer \(index + 1)") { idea.isDemoLineDone }

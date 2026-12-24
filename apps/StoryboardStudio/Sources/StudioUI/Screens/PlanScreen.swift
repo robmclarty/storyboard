@@ -226,6 +226,7 @@ struct FinishScreen: View {
                 Text("To give your agents the plan, paste the snippet into AGENTS.md.").font(layout.body(18)).foregroundStyle(.white.opacity(0.84)).multilineTextAlignment(.center)
                 HStack(spacing: 14 * layout.unit) {
                     Act("Reveal in Finder", icon: "folder") { studio.reveal(path) }
+                    Act(studio.isCheckingPlan ? "Checking the plan…" : "Export for Runciter…", icon: "square.and.arrow.up") { studio.openExport() }
                     Act(hasCopied ? "Copied" : "Copy agent snippet", icon: hasCopied ? "checkmark" : "doc.on.doc", isMain: true) {
                         studio.copy(snippet)
                         hasCopied = true

@@ -155,6 +155,7 @@ public final class Idea {
     var drafts: [Int: Correcting] = [:]
     public internal(set) var remark: Remark?
     public internal(set) var displaced: Displaced?
+    public internal(set) var exporting: Exporting?
     public internal(set) var work: Work?
     public internal(set) var problem: Problem?
     public internal(set) var notice: Notice?
@@ -173,6 +174,8 @@ public final class Idea {
 
     @ObservationIgnored let microphone: @MainActor () -> any Listener
     @ObservationIgnored let demoPace: Duration
+    /// What each of the demo's words waits for instead of `demoPace`. Tests use it to say exactly when words come.
+    @ObservationIgnored let demoCue: (@Sendable () async -> Void)?
     /// How long whoever's typing stops for once they've finished a word.
     @ObservationIgnored let typingPause: Duration
     @ObservationIgnored public internal(set) var listener: (any Listener)?
@@ -199,14 +202,19 @@ public final class Idea {
     @ObservationIgnored var lastBrief: Place = .scene(.idea)
     /// What a correction of the whole plan goes under, once every chunk has passed.
     @ObservationIgnored var proofID = "chunk-1"
+    /// The plan they asked to write, as they reviewed it.
+    @ObservationIgnored var reviewed: Preview?
+    /// Why the planner wouldn't show a plan that was written before this opened, such as that it has been edited since.
+    @ObservationIgnored var unrecalled: String?
 
     /// `microphone` makes what listens to a person. The demo listens to its own script instead.
     public init(
-        isDemo: Bool = false, planner: (any Planner)? = nil, demoPace: Duration = .milliseconds(230), typingPause: Duration = .milliseconds(800), microphone: @escaping @MainActor () -> any Listener = { LocalListener() }
+        isDemo: Bool = false, planner: (any Planner)? = nil, demoPace: Duration = .milliseconds(230), demoCue: (@Sendable () async -> Void)? = nil, typingPause: Duration = .milliseconds(800), microphone: @escaping @MainActor () -> any Listener = { LocalListener() }
     ) {
         self.isDemo = isDemo
         self.planner = planner
         self.demoPace = demoPace
+        self.demoCue = demoCue
         self.typingPause = typingPause
         self.microphone = microphone
         stories = Story.read(Interview(), isDemo: isDemo)

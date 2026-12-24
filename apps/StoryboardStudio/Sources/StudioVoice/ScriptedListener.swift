@@ -8,20 +8,23 @@ public final class ScriptedListener: Listener, @unchecked Sendable {
     public let meter = Meter()
     private let line: String
     private let pace: Duration
+    /// What each word waits for instead of `pace`, so a test decides when it comes.
+    private let cue: (@Sendable () async -> Void)?
     private let lock = NSLock()
     private var isFinishing = false
 
-    /// `pace` is how long each word takes.
-    public init(_ line: String, pace: Duration = .milliseconds(230)) {
+    /// `pace` is how long each word takes, unless there's a `cue` to wait for.
+    public init(_ line: String, pace: Duration = .milliseconds(230), cue: (@Sendable () async -> Void)? = nil) {
         self.line = line
         self.pace = pace
+        self.cue = cue
     }
 
     public func listen() -> AsyncStream<VoiceEvent> {
         lock.withLock { isFinishing = false }
         let words = line.split(separator: " ").map(String.init)
         return AsyncStream { continuation in
-            let work = Task { [meter, pace] in
+            let work = Task { [meter, pace, cue] in
                 let voice = Task {
                     while !Task.isCancelled {
                         let now = CACurrentMediaTime()
@@ -36,7 +39,7 @@ public final class ScriptedListener: Listener, @unchecked Sendable {
                 continuation.yield(.listening)
                 var spoken = ""
                 for count in words.indices {
-                    try? await Task.sleep(for: pace)
+                    if let cue { await cue() } else { try? await Task.sleep(for: pace) }
                     if Task.isCancelled || self.lock.withLock({ self.isFinishing }) { break }
                     spoken = words.prefix(count + 1).joined(separator: " ")
                     continuation.yield(.heard(.interim(spoken)))

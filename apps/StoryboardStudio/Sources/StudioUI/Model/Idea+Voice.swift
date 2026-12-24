@@ -33,7 +33,7 @@ extension Idea {
             // Once it has said everything, or the words were changed, it starts again.
             let isPartway = line.hasPrefix(said) && said.count < line.count
             if !isPartway { idea.change { $0.write("", to: index) } }
-            idea.listen(.answer(index), after: isPartway ? said : "", with: ScriptedListener(isPartway ? String(line.dropFirst(said.count)).trimmed : line, pace: idea.demoPace))
+            idea.listen(.answer(index), after: isPartway ? said : "", with: ScriptedListener(isPartway ? String(line.dropFirst(said.count)).trimmed : line, pace: idea.demoPace, cue: idea.demoCue))
         }
     }
 
@@ -173,6 +173,7 @@ extension Idea {
     public func suspend() {
         stopListening()
         stopReading()
+        cancelExport()
     }
 
     /// The window is going away.
@@ -180,6 +181,7 @@ extension Idea {
         stopReading()
         giveUpSilently()
         working?.cancel()
+        cancelExport()
     }
 
     // MARK: Typing

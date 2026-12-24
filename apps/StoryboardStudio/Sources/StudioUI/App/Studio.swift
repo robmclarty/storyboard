@@ -34,11 +34,18 @@ public final class Studio {
     @ObservationIgnored var confirm: (_ title: String, _ detail: String, _ action: String) async -> Bool = { _, _, _ in true }
     /// Asks which folder a plan is for.
     @ObservationIgnored var pickFolder: () async -> URL? = { nil }
+    /// Asks which folder an export goes into.
+    @ObservationIgnored var pickExportFolder: () async -> URL? = { nil }
     @ObservationIgnored var showSettings: () -> Void = {}
+    @ObservationIgnored var showExport: (Idea) -> Void = { _ in }
 
     @ObservationIgnored let thumbnails = Thumbnails()
     /// Measures frames for the benchmark.
     @ObservationIgnored let frames = FrameLog()
+    /// Asking the planner about a written plan before its export opens.
+    @ObservationIgnored private var recalling: Task<Void, Never>?
+    /// Whether that's under way, which can take as long as the plan's check. The button that was pressed says so.
+    public private(set) var isCheckingPlan = false
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let shell: Task<[String: String], Never>
     @ObservationIgnored private let demoPace: Duration
@@ -89,6 +96,10 @@ public final class Studio {
 
     /// Starts the example from its first word.
     public func playDemo() {
+        afterLeavingExport("Play the example?", action: "Play Example") { $0.startDemo() }
+    }
+
+    private func startDemo() {
         idea.suspend()
         demo.close()
         demo = Idea(isDemo: true, demoPace: demoPace)
@@ -101,6 +112,11 @@ public final class Studio {
             await demo.workSettled()
             demo.playDemo()
         }
+    }
+
+    /// Goes back from the example to the person's own idea, once the example's export sheet can go.
+    public func goBackToOwnIdea() {
+        afterLeavingExport("Go back to your idea?", action: "Go Back") { $0.showOwnIdea() }
     }
 
     public func showOwnIdea() {
@@ -118,8 +134,14 @@ public final class Studio {
 
     /// An empty session, with the microphone off. Whatever would be lost is asked about first.
     public func newIdea() {
-        idea.suspend()
+        afterLeavingExport("Start a new idea?", action: "Start New Idea") { $0.startNewIdea() }
+    }
+
+    private func startNewIdea() {
         guard hasOwnIdea else { return showOwnIdea() }
+        // Quiet while it asks. An export sheet stays until they agree, so Cancel leaves it as it was.
+        idea.stopListening()
+        idea.stopReading()
         Task {
             guard await mayLeaveOwn("Start a new idea?", action: "Start New Idea") else { return }
             own.close()
@@ -138,11 +160,33 @@ public final class Studio {
         return await confirm(title, "Your answers to “\(own.name)” haven’t been sent, and they’re only kept while the app is open.", action)
     }
 
+    /// Does `then` once the export sheet can go. It asks first only when the person corrected something in it, since
+    /// those words are kept nowhere else. If they cancel, the sheet stays as it was.
+    private func afterLeavingExport(_ title: String, action: String, _ then: @escaping @MainActor (Studio) -> Void) {
+        let idea = idea
+        guard let exporting = idea.exporting, exporting.isCorrected else { return then(self) }
+        Task {
+            guard await confirm(title, "Your corrections in the export for Runciter haven’t been exported, and they’re only kept while it’s open.", action) else { return }
+            // Only what they were asked about goes. A sheet that has closed or changed since then is left to them.
+            guard idea === self.idea, idea.exporting == exporting else { return }
+            then(self)
+        }
+    }
+
     // MARK: Projects
 
     public func chooseProject() {
-        idea.suspend()
-        Task { if let folder = await pickFolder() { await open(folder) } }
+        afterLeavingExport("Open another project?", action: "Choose Folder") { studio in
+            studio.idea.suspend()
+            Task { if let folder = await studio.pickFolder() { await studio.open(folder) } }
+        }
+    }
+
+    /// Opens a folder that came from Finder, the Dock or a drop on the window, once the export sheet can go.
+    public func openFromElsewhere(_ folder: URL) {
+        afterLeavingExport("Open “\(folder.lastPathComponent)”?", action: "Open") { studio in
+            Task { await studio.open(folder) }
+        }
     }
 
     /// Takes a folder's session, or gets one ready to start there.
@@ -172,6 +216,43 @@ public final class Studio {
         environment = await shell.value
         models = ModelSettings(environment: environment, chosen: chosenModels)
         return environment
+    }
+
+    // MARK: Runciter
+
+    /// Shows what Runciter would get. Nothing is written until the person confirms that and then chooses a folder.
+    /// A plan this has no record of is asked about again first, each time, so the reason it was refused is today's.
+    public func openExport() {
+        let idea = idea
+        guard idea.exporting == nil, recalling == nil else { return }
+        idea.suspend()
+        guard idea.needsRecall else { return present(idea) }
+        isCheckingPlan = true
+        recalling = Task {
+            await idea.recallIfNeeded()
+            recalling = nil
+            isCheckingPlan = false
+            // Only over the idea that's still showing.
+            if idea === self.idea { present(idea) }
+        }
+    }
+
+    /// Closes the export sheet by its Cancel or Escape, asking first when something in it was corrected.
+    public func cancelExport() {
+        afterLeavingExport("Close the export?", action: "Close Export") { $0.idea.cancelExport() }
+    }
+
+    private func present(_ idea: Idea) {
+        idea.startExport()
+        if idea.exporting != nil { showExport(idea) }
+    }
+
+    /// Waits for the planner to answer about a plan this had no record of. Tests use it.
+    func exportSettled() async { await recalling?.value }
+
+    /// Writes what the person confirmed, once they've said where.
+    func export(_ confirmed: String, from idea: Idea) {
+        Task { if let folder = await pickExportFolder() { idea.export(confirmed, into: folder) } }
     }
 
     // MARK: Settings

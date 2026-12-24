@@ -116,19 +116,24 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
             // The Dock can ask from behind other apps, or with the window closed. It comes back and shows what would be lost.
             NSApp.activate()
             if window.isMiniaturized { window.deminiaturize(nil) } else { window.makeKeyAndOrderFront(nil) }
-            return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
+            // Over the export sheet while it's open, which is what it asks about. Over the window it would wait for that sheet to close.
+            return await alert.beginSheetModal(for: window.attachedSheet ?? window) == .alertFirstButtonReturn
         }
-        studio.pickFolder = { [weak self] in
-            let panel = NSOpenPanel()
-            panel.canChooseDirectories = true
-            panel.canChooseFiles = false
-            panel.canCreateDirectories = true
-            panel.message = "Choose the project folder the plan is for."
-            panel.prompt = "Choose"
-            guard let window = self?.window else { return nil }
-            return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
-        }
+        studio.pickFolder = { [weak self] in await Self.pickFolder("Choose the project folder the plan is for.", "Choose", over: self?.window) }
+        studio.pickExportFolder = { [weak self] in await Self.pickFolder("Choose where the new folder goes.", "Export Here", over: self?.window?.attachedSheet) }
         studio.showSettings = { [weak self] in self?.openSettings() }
+        studio.showExport = { [weak self] idea in self?.window?.showExport(of: idea, onExport: { self?.studio.export($0, from: idea) }, onCancel: { self?.studio.cancelExport() }) }
+    }
+
+    private static func pickFolder(_ message: String, _ prompt: String, over window: NSWindow?) async -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.message = message
+        panel.prompt = prompt
+        guard let window else { return nil }
+        return await panel.beginSheetModal(for: window) == .OK ? panel.url : nil
     }
 
     private func openSettings() {
@@ -148,7 +153,7 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
 
     /// A folder dropped on the icon, or named by `open -a`.
     public func application(_ application: NSApplication, open urls: [URL]) {
-        if let folder = urls.first(where: \.hasDirectoryPath) { Task { await studio.open(folder) } }
+        if let folder = urls.first(where: \.hasDirectoryPath) { studio.openFromElsewhere(folder) }
     }
 
     // MARK: Leaving
@@ -196,7 +201,7 @@ private struct Shell: View {
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in isFullScreen = false }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let folder = urls.first(where: \.hasDirectoryPath) else { return false }
-                Task { await studio.open(folder) }
+                Task { @MainActor in studio.openFromElsewhere(folder) }
                 return true
             }
     }

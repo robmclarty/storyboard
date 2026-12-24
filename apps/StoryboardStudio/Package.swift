@@ -10,13 +10,15 @@ let package = Package(
     name: "StoryboardStudio",
     platforms: [.macOS(.v26)],
     products: [.executable(name: "StoryboardStudio", targets: ["StoryboardStudio"])],
+    // The two files Runciter reads, made and checked by the same code as its command line.
+    dependencies: [.package(path: "../StoryboardExport")],
     targets: [
         .target(name: "StudioCore"),
         .target(name: "StudioEngine", dependencies: ["StudioCore"]),
         .target(name: "StudioVoice", dependencies: ["StudioCore"]),
         // Drawn up to 120 times a second, so it's optimized in a debug build too, and its tests measure what ships.
         .target(name: "StudioArt", dependencies: ["StudioCore"], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
-        .target(name: "StudioUI", dependencies: ["StudioCore", "StudioEngine", "StudioVoice", "StudioArt"]),
+        .target(name: "StudioUI", dependencies: ["StudioCore", "StudioEngine", "StudioVoice", "StudioArt", "StoryboardExport"]),
         .executableTarget(name: "StoryboardStudio", dependencies: ["StudioUI"]),
         .target(name: "StudioFixtures", dependencies: ["StudioEngine"], path: "Tests/Support", exclude: ["fake-planner", "fake-ollama"]),
         .testTarget(name: "StudioCoreTests", dependencies: ["StudioCore"]),

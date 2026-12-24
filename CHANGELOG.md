@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Studio: **Export for Runciter…** (⇧⌘E) shows the two files Runciter would get from a written plan, `keyframes.md` and `storyboard.json`. You can correct the goal, the budget and each milestone first. Words that came from something you corrected, and that you haven't touched, follow your correction. Both files go in a new folder you choose, outside the project and outside any Git checkout. If you chose a folder inside a checkout, the message names the checkout, such as your home folder, so you know which one to choose outside of. Nothing is sent to Runciter. Cancelling or leaving the sheet with corrections in it asks first, including Escape and going back to your idea from the example.
+- `storyboard-export`, in `apps/StoryboardExport`, does the same from the command line. It checks that `keyframes.md` is the plan in a `storyboard preview --json`, but not that anyone accepted it.
+- `storyboard preview` shows a plan that was already accepted, the same way it shows a staged one, while `keyframes.md` is still exactly what was accepted. In text it says that this is the accepted plan and whether it still passes `keyframes check`. It still writes nothing and never moves the session on. If the file has been edited or removed, it refuses and says which.
+- Studio: a plan written before you opened the project can be exported for Runciter, as long as `keyframes.md` hasn't changed since it was accepted. Studio asks `storyboard preview` when you start an export, and again each time until the plan's check has passed, so a file that was put back, or a check that ran out of time once, doesn't stop the next try. The button says "Checking the plan…" while it asks. When the file was edited or removed, the sheet and `storyboard preview` give the same reason. A link in its place is the exception: `storyboard preview` says the file has changed, and Studio says that, or that it's a link if Studio already had the plan before the link appeared.
+
+### Fixed
+
+- Studio: ⌘Z and ⇧⌘Z undo typing in the export sheet and in Settings. Over either one, ⌘Z no longer undoes a step of the idea behind it.
+- Studio: the demo's plan states its budget as “Budget: two weekends.”, so the export reads it with nothing left to fill in.
+
 ## v0.3.0 — 2026-12-16
 
 Start with three answers, see what storyboard understood and review a first draft. You can pause between questions, return later or keep exploring decisions in a longer interview.

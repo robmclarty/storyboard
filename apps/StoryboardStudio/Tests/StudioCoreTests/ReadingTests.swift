@@ -436,7 +436,7 @@ struct DemoPlan {
     @Test("says two Saturdays once the time was corrected, and is otherwise the same")
     func corrected() {
         let original = Demo.plan(from: [.idea: Demo.answers[0], .success: Demo.answers[1], .boundaries: Demo.answers[2]])
-        #expect(original.contains("Budget two weekends."))
+        #expect(original.contains("Budget: two weekends."))
         let changed = Demo.plan(from: [.idea: Demo.answers[0], .success: Demo.answers[1].replacingOccurrences(of: "two weekends", with: "two Saturdays"), .boundaries: Demo.answers[2]])
         #expect(changed == original.replacingOccurrences(of: "two weekends", with: "two Saturdays"))
     }

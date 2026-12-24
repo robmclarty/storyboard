@@ -86,7 +86,7 @@ struct Screens {
         "Read aloud": "Read Aloud", "Stop reading": "Stop Reading", "Correct": "Correct", "Use correction": "Use Correction", "Send correction": "Send Correction", "Preview": "Preview the Correction",
         "Next scene": "Next Scene", "Previous scene": "Previous Scene", "Draft plan": "Draft Plan", "See the plan": "See the Plan", "Back to scenes": "Back to the Scenes",
         "Send answers": "Send Answers", "Looks right": "Looks Right", "Check again": "Check Again", "Skip the search": "Skip the Search", "Search the web": "Search the Web", "Go on": "Go On Where It Stopped",
-        "Write keyframes.md": "Write keyframes.md", "Reveal in Finder": "Reveal in Finder", "Copy agent snippet": "Copy Agent Snippet", "Copy my answers": "Copy My Answers", "Copy what wasn’t sent": "Copy What Wasn’t Sent", "Model settings": "Settings…", "Choose models": "Settings…", "Open System Settings": "Microphone Settings…",
+        "Write keyframes.md": "Write keyframes.md", "Reveal in Finder": "Reveal in Finder", "Export for Runciter…": "Export for Runciter…", "Copy agent snippet": "Copy Agent Snippet", "Copy my answers": "Copy My Answers", "Copy what wasn’t sent": "Copy What Wasn’t Sent", "Model settings": "Settings…", "Choose models": "Settings…", "Open System Settings": "Microphone Settings…",
     ]
 
     /// What Escape does.

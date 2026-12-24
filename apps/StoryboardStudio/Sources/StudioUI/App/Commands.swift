@@ -106,12 +106,12 @@ enum Commands {
             Command("New Idea", "n") { studio.newIdea() },
             Command("Open Project…", "o", when: { studio.own.work == nil }) { studio.chooseProject() }, .separator(),
             Command("Play the Trail Journal Demo", "d", [.command, .shift]) { studio.playDemo() },
-            Command("Go Back to My Idea", when: { studio.isShowingDemo && studio.hasOwnIdea }) { studio.showOwnIdea() }, .separator(),
+            Command("Go Back to My Idea", when: { studio.isShowingDemo && studio.hasOwnIdea }) { studio.goBackToOwnIdea() }, .separator(),
             system("Close Window", #selector(NSWindow.performClose(_:)), "w"),
         ])
         _ = add("Edit", [
-            Command("Undo", "z", name: { "Undo" + (editor?.undoManager.flatMap { $0.canUndo ? " Typing" : nil } ?? studio.idea.undoName.map { " \($0)" } ?? "") }, when: { editor?.undoManager?.canUndo ?? studio.idea.canUndo }) {
-                if let typing = editor?.undoManager, typing.canUndo { typing.undo() } else { studio.idea.undo() }
+            Command("Undo", "z", name: { "Undo" + (editor?.undoManager.flatMap { $0.canUndo ? " Typing" : nil } ?? (isOverIdea ? studio.idea.undoName.map { " \($0)" } : nil) ?? "") }, when: { editor?.undoManager?.canUndo ?? (isOverIdea && studio.idea.canUndo) }) {
+                if let typing = editor?.undoManager, typing.canUndo { typing.undo() } else if isOverIdea { studio.idea.undo() }
             },
             Command("Redo", "z", [.command, .shift], when: { editor?.undoManager?.canRedo ?? false }) { editor?.undoManager?.redo() }, .separator(),
             system("Cut", #selector(NSText.cut(_:)), "x"), system("Copy", #selector(NSText.copy(_:)), "c"), system("Paste", #selector(NSTextView.pasteAsPlainText(_:)), "v"),
@@ -189,7 +189,8 @@ enum Commands {
             Command("Search the Web", when: { isResearching }) { idea.searchWeb() },
             Command("Go On Where It Stopped", when: { idea.standing == .interrupted && idea.work == nil && idea.missingSettings().isEmpty }) { idea.continueWork() }, .separator(),
             Command("Write keyframes.md", "s", [.command, .shift], when: { if case .proofing(let plan) = idea.standing { plan.canBeWritten && idea.place == .plan && idea.work == nil && !idea.isReplying } else { false } }) { idea.write() },
-            Command("Reveal in Finder", "r", [.command, .shift], when: { written(idea) != nil }) { if let path = written(idea)?.path { studio.reveal(path) } }, .separator(),
+            Command("Reveal in Finder", "r", [.command, .shift], when: { written(idea) != nil }) { if let path = written(idea)?.path { studio.reveal(path) } },
+            Command("Export for Runciter…", "e", [.command, .shift], when: { written(idea) != nil && idea.work == nil && idea.exporting == nil }) { studio.openExport() }, .separator(),
             Command("Stop the Planner", ".", when: { idea.work != nil }) { idea.stopWork() },
         ]
     }
@@ -235,7 +236,19 @@ enum Commands {
     private static func canReply(_ idea: Idea) -> Bool { idea.place == .plan && idea.replyID != nil && idea.remark == nil && idea.work == nil }
 
     /// The editor that has the keyboard, if one does.
-    private static var editor: NSTextView? { (NSApp.keyWindow?.firstResponder as? EditorView).flatMap { $0.isLive() ? $0 : nil } }
+    private static var editor: NSTextView? { typing(in: NSApp.keyWindow) }
+    private static var isOverIdea: Bool { isIdeaWindow(NSApp.keyWindow) }
+
+    /// The typing ⌘Z and ⇧⌘Z belong to: an answer being written, or any field in the export sheet or Settings.
+    static func typing(in window: NSWindow?) -> NSTextView? {
+        guard let text = window?.firstResponder as? NSTextView else { return nil }
+        if let answer = text as? EditorView { return answer.isLive() ? answer : nil }
+        // In the idea's own window, only an answer's editor has typing of its own to undo, as before.
+        return text.isEditable && !isIdeaWindow(window) ? text : nil
+    }
+
+    /// A step of the idea is undone only in its own window. Over a sheet or in Settings it would change something out of sight.
+    static func isIdeaWindow(_ window: NSWindow?) -> Bool { window.map { $0 is StudioWindow } ?? true }
 }
 
 extension Studio {

@@ -45,6 +45,32 @@ final class Mouth: Listener, @unchecked Sendable {
     }
 }
 
+/// Lets the demo say a word only when the test allows it, so a busy Mac can't hurry it past a pause or slow it past a limit.
+final class Prompter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var allowed = 0
+    private var isFlowing = false
+
+    /// Lets this many more words through.
+    func allow(_ words: Int) { lock.withLock { allowed += words } }
+    /// Lets every word through from now on, with no wait between them.
+    func flow() { lock.withLock { isFlowing = true } }
+
+    /// What the demo waits on before each word.
+    func cue() async {
+        while !Task.isCancelled {
+            let may = lock.withLock {
+                if isFlowing { return true }
+                guard allowed > 0 else { return false }
+                allowed -= 1
+                return true
+            }
+            if may { return }
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+    }
+}
+
 struct TookTooLong: Error {}
 
 /// Waits for something to come true, and fails the test if it doesn't.

@@ -206,7 +206,12 @@ extension Idea {
     /// Writes the plan on screen, and only that one: the planner refuses any other revision.
     public func write() {
         guard case .proofing(let shown) = standing, shown.canBeWritten, work == nil, remark == nil, let planner else { return }
-        begin("Writing keyframes.md…") { idea, report in try await idea.receive(planner.accept(revision: shown.revision, report: report)) }
+        begin("Writing keyframes.md…") { idea, report in
+            let reply = try await planner.accept(revision: shown.revision, report: report)
+            // Only a plan that was written is the one on screen. Otherwise, whatever is written later is asked about afresh.
+            if case .accepted = reply { idea.reviewed = shown }
+            try await idea.receive(reply)
+        }
     }
 
     /// Stops the planner. What it had finished by then is kept.
@@ -231,7 +236,10 @@ extension Idea {
             proofID = id
             guard let planner else { return }
             standing = .proofing(try await planner.preview())
-        case .accepted(let path, let snippet): standing = .written(path: path, snippet: snippet)
+        case .accepted(let path, let snippet):
+            // One written before this opened can still go to Runciter. The planner is asked about it when an export
+            // starts, since its check can take a while.
+            standing = .written(path: path, snippet: snippet)
         case .noPlanner(let message): standing = .tooSmall(message)
         case .refused(let problem), .error(let problem): throw PlannerRefusal(problem: problem)
         }

@@ -30,7 +30,7 @@ extension Idea {
         correcting?.phase = .listening
         correcting?.problem = nil
         correcting?.correction.proposed = correction.original
-        listen(.correction(correction.question), after: "", with: isDemo ? ScriptedListener(Demo.spokenCorrection, pace: demoPace * 2) : microphone())
+        listen(.correction(correction.question), after: "", with: isDemo ? ScriptedListener(Demo.spokenCorrection, pace: demoPace * 2, cue: demoCue) : microphone())
     }
 
     public func typeCorrection() {
@@ -110,7 +110,7 @@ extension Idea {
         if isListening || waiting != nil { return stopListening() }
         afterLastWords { idea in
             guard let remark = idea.remark else { return }
-            idea.listen(.reply, after: remark.text, with: idea.isDemo ? ScriptedListener("Make it two Saturdays.", pace: idea.demoPace) : idea.microphone())
+            idea.listen(.reply, after: remark.text, with: idea.isDemo ? ScriptedListener("Make it two Saturdays.", pace: idea.demoPace, cue: idea.demoCue) : idea.microphone())
         }
     }
 

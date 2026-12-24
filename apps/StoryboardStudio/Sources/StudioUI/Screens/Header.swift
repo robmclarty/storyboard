@@ -108,7 +108,7 @@ struct Header: View {
         // From the demo, the way back to an idea already begun. From an idea, a new one.
         let isReturn = idea.isDemo && studio.hasOwnIdea
         return corner(isReturn ? "My idea" : "New idea", icon: isReturn ? "arrow.uturn.left" : "square.and.pencil", isShort: isShort) {
-            isReturn ? studio.showOwnIdea() : studio.newIdea()
+            isReturn ? studio.goBackToOwnIdea() : studio.newIdea()
         }
         .help(isReturn ? "Go back to your own idea" : "Start with an empty session. The microphone stays off until you turn it on.")
     }
