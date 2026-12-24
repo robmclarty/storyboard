@@ -63,6 +63,8 @@ test('reviews a cross-cutting concern and keeps an item trace in the session alo
   expect(preview).toContain('[root plan](../../../keyframes.md)');
   expect(preview).toContain('because: Keep backups to one file.');
   expect(preview).not.toContain('decisions.md');
+  expect(preview).toContain('- **M1 (sync)**: The sync rules, in their own plan.\n  - paths: docs/plans/sync/\n');
+  expect(preview).toContain('Until then the root check passes whatever this part says.');
   await expect(readFile(plan)).rejects.toMatchObject({ code: 'ENOENT' });
   const trace = await readFile(join(project, '.storyboard', 'notes', 'parts', 'sync', 'sources.md'), 'utf8');
   expect(trace).toContain('| D1 (database) | decisions.md:1 |');
@@ -71,7 +73,7 @@ test('reviews a cross-cutting concern and keeps an item trace in the session alo
   await writeFile(file, '\n' + sources.join('\n'));
   expect(await part({ accept: true })).toMatchObject({ ok: false });
   await writeFile(file, sources.join('\n'));
-  expect(valueOf(await part({ accept: true }))).toBe(plan);
+  expect(valueOf(await part({ accept: true })).split('\n')[0]).toBe(plan);
   expect(await check(folder)).toMatchObject({ exit: 0 });
   expect(await part({ accept: true })).toMatchObject({ ok: false });
   expect(await readFile(file, 'utf8')).toBe(sources.join('\n'));
@@ -85,7 +87,7 @@ test('a single component keeps the plan beside its own sources', async () => {
   const preview = valueOf(await part({ why: undefined }));
   expect(preview).toContain('src/engine/keyframes.md');
   expect(preview).toContain('[root plan](../../keyframes.md)');
-  expect(valueOf(await part({ why: undefined, accept: true }))).toBe(join(folder, 'keyframes.md'));
+  expect(valueOf(await part({ why: undefined, accept: true })).split('\n')[0]).toBe(join(folder, 'keyframes.md'));
   expect(await check(folder)).toMatchObject({ exit: 0 });
 });
 

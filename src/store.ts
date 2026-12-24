@@ -60,8 +60,10 @@ export type Store = {
   readonly preview: (expected?: string) => Promise<Read<{ readonly text: string; readonly path: string; readonly exists: boolean }>>;
   /** Copies the staged draft to the project's `keyframes.md`, checking it against the reviewed bytes when available. */
   readonly accept: (expected?: string) => Promise<Read<string>>;
-  /** Check that a follow-up is still based on the published root. */
-  readonly matchesRoot: (expected: string) => Promise<boolean>;
+  /** The published `keyframes.md` as it is on disk, for after `matchesRoot` has passed it. */
+  readonly rootText: () => Promise<string>;
+  /** Check that a follow-up is still based on the published root, both texts read through `as` when given. */
+  readonly matchesRoot: (expected: string, as?: (text: string) => string) => Promise<boolean>;
   /**
    * Whether the project's `keyframes.md` is still exactly `expected`, has changed, or isn't there.
    * Anything but a plain file, such as a link, has changed. It writes nothing.
@@ -220,9 +222,12 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         const there = await unlessMissing(() => lstat(path), undefined);
         return { ok: true, value: { text, path, exists: there !== undefined } };
       },
-      matchesRoot: (expected) => unlessMissing(async () => {
+      rootText: () => readFile(join(project, PLAN), 'utf8'),
+      matchesRoot: (expected, as) => unlessMissing(async () => {
         const path = join(project, PLAN);
-        return (await lstat(path)).isFile() && (await readFile(path)).equals(Buffer.from(expected));
+        if (!(await lstat(path)).isFile()) return false;
+        const found = await readFile(path);
+        return as ? as(found.toString('utf8')) === as(expected) : found.equals(Buffer.from(expected));
       }, false),
       published: async (expected) => {
         const path = join(project, PLAN);

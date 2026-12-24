@@ -176,7 +176,7 @@ The first command previews a local draft. The optional second command asks only 
 missing details, such as what should happen on failure. Enter leaves a gap open and
 `/pause` saves your place. Accepted Scenarios supply the acceptance criteria. Review the
 preview before publishing with `--accept`. The root plan must still match the accepted text
-in the session. These commands work without a model, never run
+in the session, apart from [part entries](docs/specs/parts.md) in its Map. These commands work without a model, never run
 a check command you supply and refuse to overwrite an existing `spec.md`.
 
 All session commands take the same optional slug and `--dir`. For example, use

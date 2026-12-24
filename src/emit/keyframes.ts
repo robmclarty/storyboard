@@ -312,3 +312,27 @@ export const sourceRows = (draft: Draft, selected: readonly string[]) => {
     ids: items.filter(({ item }) => item.origin === source).map(({ id, slug }) => `${id} (${slug})`),
   }));
 };
+
+/** The words of a part's Map entry, by which `withoutPartEntries` knows one a person has added. */
+const PART_ENTRY = /^- \*\*M\d+ \([a-z0-9-]+\)\*\*: The [a-z0-9-]+ rules, in their own plan\.\n {2}- paths: \S+\/\n/gm;
+
+/**
+ * The Map entry that lets `keyframes check`, run at the root, reach a part's plan in `folder`. It's
+ * proposed to the person, since storyboard never edits the root itself.
+ */
+export const partEntry = (root: string, concern: string, folder: string): string => {
+  const ids = [...root.matchAll(/^- \*\*M(\d+) /gm)].map(([, id]) => Number(id));
+  const slugs = new Set([...root.matchAll(/^- \*\*[A-Z]\d+ \(([^)]+)\)/gm)].map(([, slug = '']) => slug));
+  return `- **M${Math.max(0, ...ids) + 1} (${unique(concern, slugs)})**: The ${concern} rules, in their own plan.\n  - paths: ${folder}/\n`;
+};
+
+/**
+ * The root without the part entries a person has added, so it can still be compared with the
+ * accepted plan. A `## Map` heading left with nothing under it goes too, and so do extra blank lines.
+ */
+export const withoutPartEntries = (root: string): string =>
+  `${root}\n`
+    .replaceAll(PART_ENTRY, '')
+    .replace(/^## Map\n\s*(?=^## |(?![\s\S]))/m, '')
+    .replaceAll(/\n{2,}/g, '\n\n')
+    .trimEnd();

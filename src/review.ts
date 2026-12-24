@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { behaviorSpec } from './adapters.js';
 import { lastSaved, measures, snapshot, type Entry, type Read } from './brief/index.js';
+import { withoutPartEntries } from './emit/index.js';
 import { previewPlan, type Preview } from './draft.js';
 import { loadSession } from './flow.js';
 import { LENSES, loadLenses } from './lens.js';
@@ -160,7 +161,7 @@ export const spec = async ({ session, store, accept, ask }: Pass): Promise<Read<
   if (!session.phase.accepted) return refuse('Accept the plan before drafting its spec.');
   const plan = session.phase.draft?.plan;
   if (!plan) return refuse('This older session has no saved plan text for a spec.');
-  if (!(await store.matchesRoot(plan))) return refuse('The published root plan must match the accepted plan before drafting or publishing a spec.');
+  if (!(await store.matchesRoot(plan, withoutPartEntries))) return refuse('The published root plan must match the accepted plan before drafting or publishing a spec.');
   const lenses = await loadLenses(LENSES, ['behavior']);
   if (!lenses.ok) return lenses;
   const bank = lenses.value[0]?.questions ?? [];

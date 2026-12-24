@@ -145,7 +145,8 @@ test('a spec lifts accepted scenarios and asks only for gaps, then publishes the
   const plan = await readFile(root);
   await writeFile(root, 'New project decisions.');
   expect((await command(['spec', 'notes', '--accept'])).stderr).toContain('published root');
-  await writeFile(root, plan);
+  // A part's Map entry, added by hand in storyboard's words, leaves the root standing for a spec.
+  await writeFile(root, `${plan.toString()}\n## Map\n\n- **M1 (sync)**: The sync rules, in their own plan.\n  - paths: docs/plans/sync/\n`);
   expect((await command(['spec', 'notes', '--accept'])).code).toBe(0);
   expect(await readFile(join(cwd, 'spec.md'), 'utf8')).toBe(preview.stdout);
   expect((await command(['spec', 'notes', '--accept'])).code).toBe(2);

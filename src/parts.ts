@@ -1,5 +1,5 @@
 import type { Read } from './brief/index.js';
-import { emitKeyframes, sourceRows, type Draft } from './emit/index.js';
+import { emitKeyframes, partEntry, sourceRows, withoutPartEntries, type Draft } from './emit/index.js';
 import { loadSession } from './flow.js';
 import { check } from './keyframes.js';
 import { partSources, type Survey } from './place.js';
@@ -80,6 +80,21 @@ const draft = (concern: string, why: string | undefined, root: string, chosen: r
     : emitted;
 };
 
+/** How the person makes the part reachable. The root is theirs to edit. */
+const proposal = (root: string, concern: string, folder: string): string => {
+  const entry = partEntry(root, concern, folder);
+  const mapped = /^## Map$/m.test(root);
+  return [
+    `Once the part is accepted, add this ${mapped ? 'under `## Map` in keyframes.md' : 'to keyframes.md under a new `## Map` heading'}.`,
+    `Storyboard leaves the root to you. Use the next free number if ${/M\d+/.exec(entry)?.[0]} is taken by then.`,
+    '',
+    entry,
+    mapped
+      ? "Until then the root check doesn't read this part, and may warn that nothing reaches it."
+      : 'Until then the root check passes whatever this part says.',
+  ].join('\n');
+};
+
 /** The same selection is resolved afresh on acceptance. Both the plan and its trace must match. */
 const build = async (request: Request): Promise<Read<string>> => {
   const { project, concern, from, why, accept } = request;
@@ -89,7 +104,7 @@ const build = async (request: Request): Promise<Read<string>> => {
   const { session, store } = loaded.value;
   const root = session.phase.draft?.plan;
   if (!session.phase.accepted || !root) return refuse('Accept a root plan in this session before adding a part.');
-  if (!(await store.matchesRoot(root))) {
+  if (!(await store.matchesRoot(root, withoutPartEntries))) {
     return refuse('The published root plan must match the accepted plan before adding a part.');
   }
   const survey = await readRepo(project);
@@ -108,7 +123,10 @@ const build = async (request: Request): Promise<Read<string>> => {
   const result = await check(staged.value);
   if (result.kind === 'no-verdict') return refuse(result.problem);
   if (result.exit !== 0) return refuse(result.findings.map((item) => item.message).join('\n'));
-  return accept ? store.publishPart(part) : { ok: true, value: `Preview for ${part.folder}/keyframes.md\n\n${part.plan}` };
+  const next = proposal(await store.rootText(), concern, part.folder);
+  if (!accept) return { ok: true, value: `Preview for ${part.folder}/keyframes.md\n\n${part.plan}\n${next}` };
+  const published = await store.publishPart(part);
+  return published.ok ? { ok: true, value: `${published.value}\n\n${next}` } : published;
 };
 
 export const partPlan = async (request: Request): Promise<Read<string>> => {

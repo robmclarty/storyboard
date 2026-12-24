@@ -48,6 +48,21 @@ statement it came from in that folder's `sources.md`. The part is checked with
 compares the plan and source table to the preview, and writes only if both match. It
 refuses an existing plan. The root plan and decision log stay untouched.
 
+A check run at the root reaches a part only when the root's Map names its folder. Until then
+the root check passes whatever this part says, unless the part sits beside a folder the Map
+already leads to, where the check warns `orphan-plan` and `--strict` fails. Both the preview
+and the accept give the entry to add, such as:
+
+```markdown
+- **M1 (retention)**: The retention rules, in their own plan.
+  - paths: docs/plans/retention/
+```
+
+Add it under `## Map` in the root once the part is accepted, with the next free number if that
+one is taken. Storyboard doesn't add it for you. An entry added word for word leaves the root
+counting as unchanged for a later part or spec. `storyboard preview` of the accepted plan, and
+the export that uses it, still say that `keyframes.md` has changed since it was accepted.
+
 ## Limits
 
 - This pass runs locally and takes explicit selections. It uses the current bounded
@@ -56,6 +71,6 @@ refuses an existing plan. The root plan and decision log stay untouched.
 - Select plain constraints and decisions with documented reasons. A decision needs
   its own `because`, `since` or `rationale` clause. An item carrying file pointers or
   history metadata needs a separate review of how those references would resolve.
-- The accepted root must still be present and unchanged. The part checker rejects
+- The accepted root must still be present and unchanged, apart from part entries in its Map. The part checker rejects
   sources selected for the root and repeated statements after normalizing punctuation,
   case and whitespace. Semantic overlap and contradictions still require human judgment.
