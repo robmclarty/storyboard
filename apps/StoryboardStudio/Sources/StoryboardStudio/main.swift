@@ -1,0 +1,3 @@
+import StudioUI
+
+StudioApp.main()

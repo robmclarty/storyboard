@@ -5,20 +5,24 @@ import PackageDescription
 //
 // The targets run from pure to visible, and each depends only on the ones it names:
 // StudioCore decides, StudioEngine runs the planner's CLI, StudioVoice listens and speaks,
-// and StudioArt draws.
+// StudioArt draws, StudioUI puts them on screen, and StoryboardStudio only starts it.
 let package = Package(
     name: "StoryboardStudio",
     platforms: [.macOS(.v26)],
+    products: [.executable(name: "StoryboardStudio", targets: ["StoryboardStudio"])],
     targets: [
         .target(name: "StudioCore"),
         .target(name: "StudioEngine", dependencies: ["StudioCore"]),
         .target(name: "StudioVoice", dependencies: ["StudioCore"]),
         // Drawn up to 120 times a second, so it's optimized in a debug build too, and its tests measure what ships.
         .target(name: "StudioArt", dependencies: ["StudioCore"], swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
+        .target(name: "StudioUI", dependencies: ["StudioCore", "StudioEngine", "StudioVoice", "StudioArt"]),
+        .executableTarget(name: "StoryboardStudio", dependencies: ["StudioUI"]),
         .target(name: "StudioFixtures", dependencies: ["StudioEngine"], path: "Tests/Support", exclude: ["fake-planner", "fake-ollama"]),
         .testTarget(name: "StudioCoreTests", dependencies: ["StudioCore"]),
         .testTarget(name: "StudioEngineTests", dependencies: ["StudioEngine", "StudioFixtures"]),
         .testTarget(name: "StudioVoiceTests", dependencies: ["StudioVoice"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),
+        .testTarget(name: "StudioUITests", dependencies: ["StudioUI", "StudioFixtures"]),
     ]
 )
