@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.4.1 — 2026-12-24
+
+Undo in Studio's export sheet and in Settings now changes what gets exported or saved, not only the words you see.
+
+### Fixed
+
+- Studio: ⌘Z and ⇧⌘Z in the export sheet and in Settings change the value as well as the words in the field. Before, the field showed your earlier words while the export or the saved setting kept the ones you had undone.
+- Studio: the speed test, `scripts/bench`, plays its recording into the app again. In 0.4.0 it listened through the Mac's microphone instead. It kept a count of the words, but no sound and no text.
+
+### Internal
+
+- Studio's window tests cover undo and redo in the export sheet, undo in Settings, leaving the sheet with corrections in it, and ⌘Q while the sheet is open.
+- `scripts/bench` ignores keys and clicks, so a stray one can't stop its dictation, and stays in front of an app that fills the screen. Its report says whether it was listening throughout, and the app's guide shows what it measured.
+- A compiler warning in Studio now stops a test build. The mistake with the microphone had only shown up as a warning.
+
 ## v0.4.0 — 2026-12-23
 
 Talk an idea through in a native Mac app, read the exact plan before it's written and export it for Runciter.
