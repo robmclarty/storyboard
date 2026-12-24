@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.2 — 2026-12-24
+
+Storyboard doesn't read or write through a link in a session's folder.
+
+### Security
+
+- A project you got from somebody else could hold a link at, say, `.storyboard/<slug>/brief.md`, leading to a file outside the project. An interview there wrote over that file. This has been so since v0.2.0. Now a command stops before it reads or writes a session that has a link among its files or folders, and says which one it is. If you keep `.storyboard` somewhere else through a link, move it into the project.
+
 ## v0.4.1 — 2026-12-24
 
 Undo in Studio's export sheet and in Settings now changes what gets exported or saved, not only the words you see.
