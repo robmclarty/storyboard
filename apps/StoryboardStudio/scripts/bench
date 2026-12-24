@@ -6,7 +6,8 @@
 #
 # The voice is this Mac's own, spoken into a file and heard by the same recognizer a microphone feeds.
 # The planner is the one in this repository, on scripted models that take longer than the dictation does.
-# Leave the Mac unlocked and the window in view. Out of sight it can only measure what a frame costs.
+# Leave the Mac unlocked for two minutes. The window stays in front, even of an app that fills the screen,
+# and ignores keys and clicks. Out of sight it could only measure what a frame costs.
 set -euo pipefail
 if [[ "${RUN_GUI_TESTS:-}" != 1 ]]; then
     echo "This test uses the desktop. Run with RUN_GUI_TESTS=1 to allow visible windows." >&2

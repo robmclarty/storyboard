@@ -53,7 +53,8 @@ enum Bench {
         let dictating: Frames
         let processorShare: Double
         let words: Int
-        let wasPlannerWorkingThroughout: Bool
+        /// Whether the recognizer and the planner were both at work for all of it. If not, it measured something easier.
+        let wasHearingThroughout, wasPlannerWorkingThroughout: Bool
         let changingScreens: Frames
         let framesInThreeSecondsAtRest: Int
     }
@@ -66,8 +67,6 @@ enum Bench {
         let start = CACurrentMediaTime()
         func say(_ stage: String) { FileHandle.standardError.write(Data(String(format: "%5.1f s  %@\n", CACurrentMediaTime() - start, stage).utf8)) }
 
-        // In view without taking the keyboard from whatever they're doing.
-        window.orderFrontRegardless()
         say("Opening the project")
         // A project of the person's own, whose models are slow.
         while studio.own.planner == nil || studio.own.work != nil { try? await Task.sleep(for: .milliseconds(50)) }
@@ -80,7 +79,7 @@ enum Bench {
 
         // Beside it, another idea that's being dictated.
         say("Waiting for the first words")
-        let idea = Idea { LocalListener(file: audio, loops: true) }
+        let idea = Idea(microphone: { LocalListener(file: audio, loops: true) })
         studio.show(idea)
         idea.dictate(into: 0)
         while idea.brief.answers[0].text.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
@@ -89,11 +88,12 @@ enum Bench {
         defer { rest?() }
 
         say("Dictating")
-        let before = processorTime(), began = CACurrentMediaTime()
+        let before = processorTime(), began = CACurrentMediaTime(), take = idea.listening?.take.id
         studio.frames.start()
         try? await Task.sleep(for: .seconds(seconds))
         let spoken = studio.frames.stop(), took = CACurrentMediaTime() - began, share = (processorTime() - before) / took
-        let wasWorking = studio.own.work != nil
+        // The same take, since one that was stopped and started again heard nothing in between.
+        let wasHearing = idea.isListening && idea.listening?.take.id == take, wasWorking = studio.own.work != nil
         say("Hearing the last words")
         idea.stopListening()
         while idea.listening != nil { try? await Task.sleep(for: .milliseconds(50)) }
@@ -122,7 +122,7 @@ enum Bench {
             displayRate: rate, seconds: (took * 10).rounded() / 10,
             audioToMeter: Spread(heard.map { ($0.made - $0.heard!) * 1000 }), audioToScreen: Spread(heard.filter { $0.isOnScreen && $0.shown > 0 }.map { ($0.shown - $0.heard!) * 1000 }),
             dictating: Frames(spoken, rate: rate), processorShare: (share * 1000).rounded() / 1000, words: idea.brief.answers[0].text.split(separator: " ").count,
-            wasPlannerWorkingThroughout: wasWorking, changingScreens: Frames(changing, rate: rate), framesInThreeSecondsAtRest: resting.count
+            wasHearingThroughout: wasHearing, wasPlannerWorkingThroughout: wasWorking, changingScreens: Frames(changing, rate: rate), framesInThreeSecondsAtRest: resting.count
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

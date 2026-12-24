@@ -28,3 +28,7 @@ let package = Package(
         .testTarget(name: "StudioUITests", dependencies: ["StudioUI", "StudioFixtures"]),
     ]
 )
+
+// The tests don't build with a warning. One was all that said the speed test's recording went to the wrong parameter, so
+// that it listened to the microphone. The app itself still builds if a newer Xcode has more to say.
+for target in package.targets { target.swiftSettings = (target.swiftSettings ?? []) + [.treatAllWarnings(as: .error, .when(configuration: .debug))] }

@@ -38,12 +38,13 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
     private var window: StudioWindow?
     private var settings: NSWindow?
 
-    private init(_ launch: Launch) {
+    /// A test gives a studio of its own.
+    init(_ launch: Launch, studio: Studio? = nil) {
         self.launch = launch
         // Measuring leaves the person's own settings alone.
-        studio = launch.bench == nil ? Studio() : Studio(defaults: Shots.settings("storyboard.studio.bench"))
+        self.studio = studio ?? (launch.bench == nil ? Studio() : Studio(defaults: Shots.settings("storyboard.studio.bench")))
         super.init()
-        studio.reducesMotion = launch.reducesMotion
+        if launch.reducesMotion { self.studio.reducesMotion = true }
     }
 
     public static func main() {
@@ -63,7 +64,8 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
         }
         let delegate = StudioApp(launch)
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        // Measuring keeps out of the Dock and ⌘-Tab, so nothing brings it forward to take a key.
+        app.setActivationPolicy(launch.bench == nil ? .regular : .accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 
@@ -72,22 +74,8 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
     public func applicationWillFinishLaunching(_ notification: Notification) { NSApp.mainMenu = Commands.menu(for: studio) }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        connect()
-        let window = StudioWindow(isReference: false)
-        window.delegate = self
-        window.onKey = { [studio] in studio.press($0) }
-        window.fill(with: Shell(studio: studio, window: window))
-        if let size = launch.size {
-            window.setContentSize(size)
-            window.center()
-        } else {
-            window.center()
-            window.setFrameAutosaveName("Studio")
-        }
-        self.window = window
-        window.makeKeyAndOrderFront(nil)
-        window.placeButtons()
-        NSApp.activate()
+        let window = openWindow()
+        if launch.bench == nil { NSApp.activate() }
 
         if let project = launch.project {
             Task { await studio.open(project) }
@@ -103,6 +91,36 @@ public final class StudioApp: NSObject, NSApplicationDelegate, NSWindowDelegate 
         } else {
             Task.detached(priority: .utility) { await LocalListener.warmUp() }
         }
+    }
+
+    /// Opens the one window, which every question and panel then opens over.
+    func openWindow() -> StudioWindow {
+        connect()
+        let window = StudioWindow(isReference: false)
+        window.delegate = self
+        window.onKey = { [studio] in studio.press($0) }
+        window.fill(with: Shell(studio: studio, window: window))
+        if let size = launch.size {
+            window.setContentSize(size)
+            window.center()
+        } else {
+            window.center()
+            window.setFrameAutosaveName("Studio")
+        }
+        self.window = window
+        if launch.bench == nil {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            // In view, without taking a key or a click from whatever they're doing. Either could stop the dictation.
+            // A click goes to the window behind it, which would come forward and cover it.
+            window.ignoresMouseEvents = true
+            window.level = .floating
+            // Over an app that fills the screen too, since out of sight nothing says when a frame was shown.
+            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            window.orderFrontRegardless()
+        }
+        window.placeButtons()
+        return window
     }
 
     private func connect() {

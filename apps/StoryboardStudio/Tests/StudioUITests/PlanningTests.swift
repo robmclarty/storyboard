@@ -552,7 +552,7 @@ struct Planning {
         // Every word as soon as the last is in, so a busy Mac waits on the work and not on a clock.
         let prompter = Prompter()
         prompter.flow()
-        let idea = Idea(isDemo: true, planner: planner, demoCue: { await prompter.cue() }, microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
+        let idea = Idea(isDemo: true, planner: planner, microphone: { Issue.record("the demo opened a microphone"); return Mouth() }, demoCue: { await prompter.cue() })
         for index in 0..<3 {
             if index == 0 { idea.playDemo() } else { idea.next() }
             try await until("answer \(index + 1)") { idea.isDemoLineDone }

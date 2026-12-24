@@ -371,7 +371,7 @@ struct Answering {
     @Test("the demo speaks its three answers, pauses partway and carries on, and never opens a microphone")
     func demo() async throws {
         let prompter = Prompter()
-        let idea = Idea(isDemo: true, demoCue: { await prompter.cue() }, microphone: { Issue.record("the demo opened a microphone"); return Mouth() })
+        let idea = Idea(isDemo: true, microphone: { Issue.record("the demo opened a microphone"); return Mouth() }, demoCue: { await prompter.cue() })
         let sixWords = Demo.answers[0].split(separator: " ").prefix(6).joined(separator: " ")
         idea.playDemo()
         prompter.allow(6)

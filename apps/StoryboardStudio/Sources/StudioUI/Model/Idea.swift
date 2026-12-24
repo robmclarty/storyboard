@@ -207,9 +207,10 @@ public final class Idea {
     /// Why the planner wouldn't show a plan that was written before this opened, such as that it has been edited since.
     @ObservationIgnored var unrecalled: String?
 
-    /// `microphone` makes what listens to a person. The demo listens to its own script instead.
+    /// `microphone` makes what listens to a person. The demo listens to its own script instead. It's the first closure here,
+    /// so one given without a name is never taken for something else while the real microphone comes on.
     public init(
-        isDemo: Bool = false, planner: (any Planner)? = nil, demoPace: Duration = .milliseconds(230), demoCue: (@Sendable () async -> Void)? = nil, typingPause: Duration = .milliseconds(800), microphone: @escaping @MainActor () -> any Listener = { LocalListener() }
+        isDemo: Bool = false, planner: (any Planner)? = nil, demoPace: Duration = .milliseconds(230), typingPause: Duration = .milliseconds(800), microphone: @escaping @MainActor () -> any Listener = { LocalListener() }, demoCue: (@Sendable () async -> Void)? = nil
     ) {
         self.isDemo = isDemo
         self.planner = planner
