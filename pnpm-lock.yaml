@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@robmclarty/keyframes':
-        specifier: 0.3.0
-        version: 0.3.0
+        specifier: 0.5.1
+        version: 0.5.1
       fascicle:
         specifier: 0.17.2
         version: 0.17.2(zod@4.6.7)
@@ -575,8 +575,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@robmclarty/keyframes@0.3.0':
-    resolution: {integrity: sha512-aT+K9RigYzvP5XkULXdFeDM8R/8RLmvGIqyBht7FRDA8EoIfOi6A//WZi2MlRyE+IluvH28P4S8yx2RldYm8XA==}
+  '@robmclarty/keyframes@0.5.1':
+    resolution: {integrity: sha512-JOJ0KGo6V7eyHWw0ht+qj+SXJ/FWflIM7j9IYuLCd61sc7fen4WaJUMr0aQLmMYvJky2puKpEMw0zENRhILqQA==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -2012,7 +2012,7 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.87.0':
     optional: true
 
-  '@robmclarty/keyframes@0.3.0': {}
+  '@robmclarty/keyframes@0.5.1': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.15':
     optional: true

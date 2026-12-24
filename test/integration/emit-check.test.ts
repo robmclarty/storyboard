@@ -144,6 +144,7 @@ describe('keyframes check --strict passes every emitted draft', () => {
         held_by: [
           { pointer: 'review', result: 'review' },
           ...['a', 'b', 'c'].map((name) => ({
+            path: `test/awkward-${name}.test.ts`,
             pointer: `file:test/awkward-${name}.test.ts#"${name} ${AWKWARD.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`,
             result: 'planned',
           })),

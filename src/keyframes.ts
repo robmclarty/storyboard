@@ -12,7 +12,7 @@ import manifest from '@robmclarty/keyframes/package.json' with { type: 'json' };
 
 /**
  * keyframes' agent snippet, for the file a project's agents already read, such as `AGENTS.md`, so
- * they read the plan from the first commit. keyframes 0.3.0 exports only its name from its index,
+ * they read the plan from the first commit. keyframes 0.5.1 exports only its name from its index,
  * so this reaches into its `dist/`, a path it doesn't promise, pinned by the version in
  * `package.json` and by a test on the snippet's first line (D16 (snippet-import)).
  */
