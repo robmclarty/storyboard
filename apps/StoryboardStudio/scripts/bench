@@ -1,0 +1,36 @@
+#!/bin/bash
+# Measures the app through a minute of dictation while a slow model works, going round the screens, and rest.
+#
+#   scripts/bench                  into dist/bench.json
+#   scripts/bench <file> [seconds]
+#
+# The voice is this Mac's own, spoken into a file and heard by the same recognizer a microphone feeds.
+# The planner is the one in this repository, on scripted models that take longer than the dictation does.
+# Leave the Mac unlocked and the window in view. Out of sight it can only measure what a frame costs.
+set -euo pipefail
+if [[ "${RUN_GUI_TESTS:-}" != 1 ]]; then
+    echo "This test uses the desktop. Run with RUN_GUI_TESTS=1 to allow visible windows." >&2
+    exit 2
+fi
+here="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$here/../.." && pwd)"
+results="${1:-$here/dist/bench.json}"
+seconds="${2:-60}"
+
+cd "$root"
+[[ -d node_modules ]] || pnpm install --frozen-lockfile
+pnpm --silent build
+
+cd "$here"
+swift build --configuration release --product StoryboardStudio
+binary="$(swift build --configuration release --show-bin-path)/StoryboardStudio"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/storyboard-bench.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/trail-journal" "$(dirname "$results")"
+say -o "$work/voice.aiff" "Hikers leave voice notes along a trail, and hear them again when they come back to the same spot. It works without a signal. A walk in the rain sounds like rain, and a note is never longer than a minute."
+echo "{\"delay\": $(((seconds + 30) * 1000))}" >"$work/script.json"
+export STORYBOARD_ENGINE="$here/Tests/Support/fake-planner" FAKE_PLANNER="$work/script.json"
+export STORYBOARD_LOCAL_MODEL=scripted OLLAMA_HOST=nowhere STORYBOARD_FRONTIER_PROVIDER=claude-cli STORYBOARD_FRONTIER_MODEL=scripted
+"$binary" --bench "$results" --project "$work/trail-journal" --audio "$work/voice.aiff" --seconds "$seconds"
+cat "$results"

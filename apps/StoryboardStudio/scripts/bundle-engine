@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// Copies the planner into the app: this repository's built CLI, its lenses and what it needs to run.
+//
+//   scripts/bundle-engine <folder>
+//
+// What it needs is read from package.json and followed through each package's own, so an update to
+// a dependency can't leave the app without it.
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '../../..');
+const [target] = process.argv.slice(2);
+if (!target) throw new Error('Say which folder to put the planner in.');
+if (!existsSync(join(root, 'dist/cli.js'))) throw new Error('The planner is not built. Run pnpm build first.');
+
+/** Types, source maps and tests are for working on a package, not for running it. */
+const isNeeded = (path) => !/\.d\.[cm]?ts$|\.map$|\/__tests__(\/|$)/.test(path);
+const manifest = (folder) => JSON.parse(readFileSync(join(folder, 'package.json'), 'utf8'));
+
+mkdirSync(target, { recursive: true });
+for (const part of ['bin', 'dist', 'lenses', 'package.json', 'LICENSE']) {
+  if (existsSync(join(root, part))) cpSync(join(root, part), join(target, part), { recursive: true, filter: isNeeded });
+}
+
+/** Where `name` resolves to from `folder`, the way Node looks it up. */
+const find = (name, folder) => {
+  for (let at = folder; at !== dirname(at); at = dirname(at)) {
+    const found = join(at, 'node_modules', name);
+    if (existsSync(join(found, 'package.json'))) return realpathSync(found);
+  }
+  throw new Error(`${name} is not installed. Run pnpm install first.`);
+};
+
+const packed = new Map();
+const pack = (from) => {
+  for (const name of Object.keys(manifest(from).dependencies ?? {})) {
+    const found = find(name, from);
+    if (packed.get(name) === found) continue;
+    if (packed.has(name)) throw new Error(`Two versions of ${name} are needed, and this copies packages side by side.`);
+    packed.set(name, found);
+    cpSync(found, join(target, 'node_modules', name), { recursive: true, dereference: true, filter: (path) => isNeeded(path) && !path.slice(found.length).startsWith('/node_modules') });
+    pack(found);
+  }
+};
+pack(root);
+console.log(`Packed the planner with ${[...packed.keys()].join(', ')}.`);

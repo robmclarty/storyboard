@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Storyboard Studio</string>
+	<key>CFBundleDisplayName</key>
+	<string>Storyboard Studio</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.robmclarty.storyboard-studio</string>
+	<key>CFBundleExecutable</key>
+	<string>StoryboardStudio</string>
+	<key>CFBundleIconFile</key>
+	<string>StoryboardStudio</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<!-- scripts/build puts the planner's version here. -->
+	<key>CFBundleShortVersionString</key>
+	<string>0</string>
+	<key>CFBundleVersion</key>
+	<string>0</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.developer-tools</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Apache-2.0</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Storyboard Studio listens while you talk through an idea. Your voice is turned into words on this Mac, and it’s never recorded or sent anywhere.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Storyboard Studio turns your voice into words with this Mac’s own speech recognition.</string>
+	<!-- Settings asks Ollama which models it has, on this Mac or one nearby, and that's plain http. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Storyboard Studio talks to Ollama when you say it runs on another Mac nearby.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Storyboard Studio reads and writes the plan in the project folder you choose.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Storyboard Studio reads and writes the plan in the project folder you choose.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Storyboard Studio reads and writes the plan in the project folder you choose.</string>
+	<!-- A project folder can be dropped on the icon, or named to `open -a`. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Project folder</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>None</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.folder</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

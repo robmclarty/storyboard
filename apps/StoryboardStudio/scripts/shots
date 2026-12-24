@@ -1,0 +1,24 @@
+#!/bin/bash
+# Takes a picture of every state of the app, from its own script: no microphone, no model, no clicking.
+#
+#   scripts/shots                          every state, into dist/shots
+#   scripts/shots <folder> [app flags]     such as --state map,success --size 900x700 --text 1.5
+#
+# The first eight have the names of the drawings in docs/specs/studio, and the same size.
+set -euo pipefail
+if [[ "${RUN_GUI_TESTS:-}" != 1 ]]; then
+    echo "This test uses the desktop. Run with RUN_GUI_TESTS=1 to allow visible windows." >&2
+    exit 2
+fi
+here="$(cd "$(dirname "$0")/.." && pwd)"
+folder="$here/dist/shots"
+if [[ $# -gt 0 && "$1" != --* ]]; then
+  mkdir -p "$1"
+  folder="$(cd "$1" && pwd)"
+  shift
+fi
+cd "$here"
+swift build --configuration release --product StoryboardStudio
+mkdir -p "$folder"
+"$(swift build --configuration release --show-bin-path)/StoryboardStudio" --shots "$folder" "$@"
+echo "Pictures are in $folder"
