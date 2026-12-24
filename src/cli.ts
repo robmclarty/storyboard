@@ -101,8 +101,9 @@ and the round still waits.
   --no-input       never ask, even at a terminal: print what's waiting and exit
 
 storyboard preview shows the staged plan once its playback has ended: the exact text, where an
-accept would write it, what keyframes check makes of it and the revision that names it. It needs
-no model and writes nothing.
+accept would write it, what keyframes check makes of it and the revision that names it. After the
+accept it shows the accepted plan the same way, but only while keyframes.md is still exactly what
+was accepted. It needs no model, writes nothing and never moves the session on.
 
 It reaches a local model on Ollama, and a frontier model through the provider you choose. It
 reads these settings from the environment:
@@ -447,16 +448,32 @@ const commandFor = (slug?: string, dir?: string): string => {
   return ['storyboard turn', ...(dir ? ['--dir', quote(dir)] : []), ...(slug ? [quote(slug)] : [])].join(' ');
 };
 
-/** A previewed plan as text: the plan itself, then what a person needs to know before accepting it. */
-const previewText = ({ text, path, exists, check, revision }: Preview, accept: string): string =>
-  [
+/**
+ * A previewed plan as text: the plan itself, then what a person needs to know before accepting it,
+ * or, for the plan that was already accepted, that it is that plan and whether it still passes.
+ */
+const previewText = ({ text, path, exists, check, revision }: Preview, accepted: boolean, accept: string): string => {
+  const findings = check.findings.map(({ line, severity, message }) => `- Line ${line}, ${severity}: ${message}`);
+  if (accepted) {
+    // A check that reached no verdict didn't fail it, so it says the plan couldn't be checked.
+    const now = check.verdict === 'unavailable' ? "It couldn't be checked now" : "It doesn't pass keyframes check now";
+    return [
+      text.trimEnd(),
+      '---',
+      `This is the accepted plan, exactly as it is at ${path}.`,
+      check.problem === null ? 'keyframes check still passes it.' : `${now}: ${check.problem}.`,
+      ...findings,
+    ].join('\n');
+  }
+  return [
     text.trimEnd(),
     '---',
     check.problem === null ? 'keyframes check passes it.' : `It can't be accepted: ${check.problem}.`,
-    ...check.findings.map(({ line, severity, message }) => `- Line ${line}, ${severity}: ${message}`),
+    ...findings,
     exists ? `There's already a file at ${path}, and accepting never writes over one.` : `Accepting writes it to ${path}. To accept exactly this text, run`,
     ...(exists ? [] : [`  ${accept} --accept --revision ${revision}`]),
   ].join('\n');
+};
 
 /** These operations are local even when no model settings exist. */
 const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promise<number> => {
@@ -508,7 +525,8 @@ const local = async (argv: readonly string[], io: Io, now: Shell['now']): Promis
       case 'preview': {
         const staged = await previewStaged(key);
         if (!staged.ok) return fail(staged.problem);
-        return print(values.json ? JSON.stringify({ kind: 'preview', ...staged.value }) : previewText(staged.value, commandFor(positionals[0], values.dir)));
+        const { preview, accepted } = staged.value;
+        return print(values.json ? JSON.stringify({ kind: 'preview', ...preview }) : previewText(preview, accepted, commandFor(positionals[0], values.dir)));
       }
       case 'status': {
         const report = await status(key);

@@ -260,7 +260,7 @@ storyboard turn --accept --revision <revision>
 
 | Field | Holds |
 | --- | --- |
-| `kind` | `preview`, or `error` with a `problem` when there's no reviewed draft to show |
+| `kind` | `preview`, or `error` with a `problem` when there's no reviewed draft or accepted plan to show |
 | `text` | The staged Markdown, word for word as an accept would write it |
 | `path` | Where an accept would write it |
 | `exists` | Whether something is already at `path`, which an accept never writes over |
@@ -272,6 +272,15 @@ storyboard turn --accept --revision <revision>
 An accept sent with `--revision` publishes the text that revision names or refuses. If another
 client corrected the plan or the staged file changed in between, nothing is written: preview it
 and review it again. An accept without `--revision` works as it always has.
+
+Once the plan is accepted, `storyboard preview` shows it again in the same form, with `exists`
+true, so a front end can come back to a finished plan the next day. As text, it says that this
+is the accepted plan and whether `keyframes check` still passes it. It does this only while
+`keyframes.md` is still exactly the bytes that were accepted, and the staged copy its check reads
+is too. Otherwise it refuses and says which: `keyframes.md has changed since it was accepted.`,
+`keyframes.md is no longer in the project.`, that the staged copy has changed, or, for a session an older version accepted without
+keeping the plan's text, that there's nothing to compare it with. It still writes nothing, never
+moves the session on, and accepting again writes nothing either.
 
 Two clients can share a session. A turn that waited on a model while another client moved the
 session on adds nothing and says so. `storyboard status --json` shows where the session is and,

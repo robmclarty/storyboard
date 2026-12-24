@@ -101,17 +101,51 @@ export const status = async (key: Key) => {
 };
 
 /**
- * The staged plan as an accept would write it, once the playback has ended with nothing corrected.
- * A front end shows this, then accepts with its revision. It never advances the session, contacts
- * a model or writes a file.
+ * Why an accepted plan can't be shown again. Storyboard Studio says the same words when it exports
+ * (`Idea+Export.swift`), so a person reads one reason wherever they ask.
  */
-export const previewStaged = async (key: Key): Promise<Read<Preview>> => {
+const ACCEPTED = {
+  changed: 'keyframes.md has changed since it was accepted.',
+  missing: 'keyframes.md is no longer in the project.',
+  unsaved: 'This plan was accepted by an older version of storyboard, which kept no copy of it to compare keyframes.md with.',
+  staged: 'The staged copy of the accepted plan has changed, so its check cannot be shown.',
+} as const;
+
+/**
+ * An accepted plan, shown again only while the published `keyframes.md` is still the exact bytes
+ * that were accepted, and the staged copy its check reads is those bytes too. The published file is
+ * read again once the check has run, since that takes a moment.
+ */
+const previewAccepted = async (store: Store, plan: string | undefined): Promise<Read<Preview>> => {
+  if (plan === undefined) return refuse(ACCEPTED.unsaved);
+  const before = await store.published(plan);
+  if (before !== 'same') return refuse(ACCEPTED[before]);
+  const shown = await previewPlan(store, plan);
+  if (!shown.ok) return refuse(ACCEPTED.staged);
+  const after = await store.published(plan);
+  if (after !== 'same') return refuse(ACCEPTED[after]);
+  // The check read the staged copy while it ran, so the verdict is about these bytes only if they're still there.
+  return (await store.preview(plan)).ok ? shown : refuse(ACCEPTED.staged);
+};
+
+/** A preview, and whether it's of the plan that was already accepted rather than one waiting to be. */
+type Previewed = { readonly preview: Preview; readonly accepted: boolean };
+
+/**
+ * The staged plan as an accept would write it, once the playback has ended with nothing corrected,
+ * or the accepted plan as it was published. A front end shows this, then accepts with its revision.
+ * It never advances the session, contacts a model or writes a file.
+ */
+export const previewStaged = async (key: Key): Promise<Read<Previewed>> => {
   const loaded = await loadSession(key);
   if (!loaded.ok) return loaded;
   const { store, session: { next, phase } } = loaded.value;
-  return next.kind === 'accept'
-    ? previewPlan(store, phase.draft?.plan)
-    : refuse(`there's no reviewed draft to preview: the playback has to end with nothing corrected, and the session is at ${next.kind}`);
+  const accepted = next.kind === 'accepted';
+  if (!accepted && next.kind !== 'accept') {
+    return refuse(`there's no reviewed draft to preview: the playback has to end with nothing corrected, and the session is at ${next.kind}`);
+  }
+  const shown = accepted ? await previewAccepted(store, phase.draft?.plan) : await previewPlan(store, phase.draft?.plan);
+  return shown.ok ? { ok: true, value: { preview: shown.value, accepted } } : shown;
 };
 
 type Pass = {

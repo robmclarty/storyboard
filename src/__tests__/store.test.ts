@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -234,6 +234,20 @@ test('holds says whether the log is still as long as it was when it was loaded',
   expect(await listing()).toEqual([]);
   valueOf(await store.append(SESSION[0] as Entry));
   expect([await store.holds(0), await store.holds(1), await store.holds(2)]).toEqual([false, true, false]);
+});
+
+test('published says whether keyframes.md is still exactly the accepted bytes, has changed or is gone, and writes nothing', async () => {
+  expect(await store.published(DRAFT)).toBe('missing');
+  expect(await listing()).toEqual([]);
+  await writeFile(join(project, 'keyframes.md'), DRAFT);
+  expect(await store.published(DRAFT)).toBe('same');
+  expect(await store.published(`${DRAFT}\n`)).toBe('changed');
+  expect(await listing()).toEqual(['keyframes.md']);
+  // A link to the same bytes isn't the file that was accepted.
+  await rm(join(project, 'keyframes.md'));
+  await writeFile(join(project, 'elsewhere.md'), DRAFT);
+  await symlink(join(project, 'elsewhere.md'), join(project, 'keyframes.md'));
+  expect(await store.published(DRAFT)).toBe('changed');
 });
 
 describe('accepting (C4 (write-on-accept))', () => {

@@ -50,6 +50,11 @@ export type Store = {
   readonly accept: (expected?: string) => Promise<Read<string>>;
   /** Check that a follow-up is still based on the published root. */
   readonly matchesRoot: (expected: string) => Promise<boolean>;
+  /**
+   * Whether the project's `keyframes.md` is still exactly `expected`, has changed, or isn't there.
+   * Anything but a plain file, such as a link, has changed. It writes nothing.
+   */
+  readonly published: (expected: string) => Promise<'same' | 'changed' | 'missing'>;
   /** Publishes a reviewed spec, refusing to overwrite one. */
   readonly publishSpec: (text: string) => Promise<Read<string>>;
   /** Stage a part and its source table, or confirm the current pair matches a previous preview. */
@@ -199,6 +204,15 @@ export const openStore = (project: string, slug: string): Read<Store> => {
         const path = join(project, PLAN);
         return (await lstat(path)).isFile() && (await readFile(path)).equals(Buffer.from(expected));
       }, false),
+      published: async (expected) => {
+        const path = join(project, PLAN);
+        const found = await unlessMissing(() => lstat(path), undefined);
+        if (found === undefined) return 'missing';
+        if (!found.isFile()) return 'changed';
+        const bytes = await unlessMissing(() => readFile(path), undefined);
+        if (bytes === undefined) return 'missing';
+        return bytes.equals(Buffer.from(expected)) ? 'same' : 'changed';
+      },
       stagePart: (part, accept) => stagePart(project, slug, part, accept),
       publishPart: async ({ concern, folder, plan }) => {
         const shared = folder === `docs/plans/${concern}`;
