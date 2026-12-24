@@ -22,12 +22,13 @@ A very small change may need no plan at all.
 
 ## Status
 
-The CLI and Claude Code skill share one interview. Intake, project inspection, optional
-web research, intent, review, scoped plans and a follow-up behavior spec are available.
+The CLI, the Claude Code skill and a Mac app share one interview. Intake, project inspection,
+optional web research, intent, review, scoped plans and a follow-up behavior spec are available.
 Design tiles, a full architecture map and a Zed server remain planned.
 
 - [The sketch](docs/specs/initial_sketch.md) explains the idea and build order.
 - [The architecture](docs/architecture.md) maps the modules.
+- [Storyboard Studio](apps/StoryboardStudio/README.md) is the Mac app: how to build and use it.
 - [The interview benchmark](docs/research/benchmark.md) covers accuracy, speed and annoyance.
 - [The first interview with research](docs/research/first-research-interview.md) records
   the earlier live work and links to the two Keyframes interviews.
@@ -40,6 +41,8 @@ settings below, and in the project's folder type `/storyboard:storyboard`. The s
 question as it's given, with `AskUserQuestion` for the menus and intake's open questions in plain
 chat, sends your answers back word for word, and plays the draft back a chunk at a time. It never
 answers for you. Typing the command again picks the session up where it stopped.
+
+To talk an idea through instead of typing it, use [the Mac app](apps/StoryboardStudio/README.md).
 
 From a terminal, run `storyboard turn` and answer what it asks. It goes on turn after turn until
 you accept the draft or stop. Run it in the project's folder, or name one with `--dir`. The
@@ -288,7 +291,7 @@ while its round still waits.
   cost. Anything still open becomes an open question with a default beside it, never a guess.
 - **Existing projects too.** It proposes where each decision belongs and publishes only
   reviewed plans.
-- **Two front ends.** A Claude Code plugin and a CLI. Both are thin
+- **Three front ends.** A Claude Code plugin, a CLI and a Mac app. All are thin
   over the same loop.
 - **Local first.** A local model classifies intake and a frontier model asks and drafts. No
   telemetry.
@@ -301,6 +304,7 @@ lenses/         lens content: slots, question banks, rubrics
 skills/         the Claude Code skill
 .claude-plugin/ the Claude Code plugin manifest
 bin/            the storyboard command
+apps/           the Mac app, a Swift package of its own
 rules/          the doors: which module owns each effect
 rule-tests/     a fixture for each rule
 test/           integration, e2e and contract tests, helpers, fixtures
@@ -321,8 +325,9 @@ pnpm test         # the tests alone
 ```
 
 `pnpm check` is [checkride](https://github.com/robmclarty/checkride). It runs types, lint, the
-layout rules, dead code, tests, markdown, links and spelling. [AGENTS.md](AGENTS.md) is the
-contract every agent in this repo follows.
+layout rules, dead code, tests, markdown, links and spelling. It doesn't build the Mac app, which
+has [its own build and tests](apps/StoryboardStudio/README.md#check-it). [AGENTS.md](AGENTS.md) is
+the contract every agent in this repo follows.
 
 ## License
 

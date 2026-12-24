@@ -1,6 +1,6 @@
 # Storyboard Studio for Mac
 
-Design proposal · 23 December 2026
+Design proposal · 23 December 2026 · Built in [`apps/StoryboardStudio`](../../apps/StoryboardStudio/README.md)
 
 [Jump to the illustrated brief](#3-play-the-brief-as-three-scenes) · [Interview contract](../../README.md#one-turn-a-call-with-json-on-stdin) · [Architecture](../architecture.md)
 
@@ -11,7 +11,7 @@ success and caught a mistake.
 
 The example follows a solo hiker recording a trail journal. The eight mockups follow
 one interview from the opening question through a correction to the published plan.
-They describe proposed behavior. The native client is outside this repository.
+They're what the app is held to, and [what was built](#what-was-built) says where it differs.
 
 ## 1. Capture one thought at a time
 
@@ -186,8 +186,8 @@ order of the other planned front ends unchanged.
 | Capture | Keep a local draft per question, with a revision and ranges into the current text. Discard stale ranges on edit. The CLI has no per-word evidence or partial JSON save operation. Keep unsent drafts in memory for this first build and warn before discarding them. |
 | Send | Send one JSON object on stdin keyed by `intake-1`, `intake-2` and `intake-3`. Omit only explicitly skipped IDs. Require one real answer. A partial submission advances the round. Quick mode skips web research. |
 | Playback | Render `chunk.text` with its position and total from `place` and `of`. Reply under the returned ID with an empty string to pass or the reviewed correction to change it. At `accept`, send further corrections under its ID. |
-| Preview | The current `accept` payload has an ID only. The final file view needs a read-only preview of the exact staged text, destination and check verdict bound to the reviewed revision. Provide that through the engine before enabling this view. Never reconstruct it from chunks. |
-| Publish | Only at `accept` invoke `turn --json --accept` on deliberate activation. Require the reviewed revision to match at publication. A mismatch requires fresh review. Preserve the engine's check and refusal to overwrite. Only `accepted` supplies the final path and snippet. |
+| Preview | The `accept` payload has an ID only. [`storyboard preview --json`](../../README.md#read-the-exact-plan-before-accepting-it) gives the exact staged text, destination and check verdict, bound to the reviewed revision, and writes nothing. Never reconstruct the file from chunks. |
+| Publish | Only at `accept` invoke `turn --json --accept --revision` with the reviewed revision, on deliberate activation. Require it to match at publication. A mismatch requires fresh review. Preserve the engine's check and refusal to overwrite. Only `accepted` supplies the final path and snippet. |
 | Resume | Inspect with `status --json` before resuming. Keep submitted history distinct from local edits. If another client has advanced the session, refresh before acting. Never retry a submission or publication blindly. |
 
 Full interviews can reuse the scenes later. Preserve the research checkpoint.
@@ -222,3 +222,18 @@ spec publication.
    a slow model. Target a 95th percentile under 50 ms from audio callback to meter
    update and under 16.7 ms per active animation frame at 60 Hz. Record hardware,
    window size and dropped frames. These are targets to verify.
+
+## What was built
+
+The app does everything on this page. These are the places where it chose something else or
+went further:
+
+- **The land is drawn in Metal.** Profiling asked for it. [The app's
+  numbers](../../apps/StoryboardStudio/README.md#how-fast-it-is) have both versions. The figures
+  over the land are still Canvas.
+- **A full interview can be finished in it.** The app starts Quick interviews. It also opens a full
+  one begun at the terminal, with its further rounds and its choice of whether to search the web.
+- **⌘↩ goes on, and never sends, writes or searches.** Those have keys of their own, so holding one
+  key can't publish anything.
+- **Two small differences from the drawings.** The filmstrip keeps **Success & time** on one line, and
+  the selected phrase has rounded corners.

@@ -21,6 +21,7 @@ flowchart LR
   subgraph fronts[Front ends]
     CC[Claude Code plugin<br/>skills/storyboard]
     CLI[storyboard CLI, asking at a terminal,<br/>and ACP server for Zed]
+    MAC[Storyboard Studio, the Mac app<br/>apps/StoryboardStudio]
   end
   subgraph sb[storyboard]
     F[flow: the loop]
@@ -28,7 +29,9 @@ flowchart LR
   end
   P <--> CC
   P <--> CLI
+  P <--> MAC
   CC -->|one turn at a time| CLI
+  MAC -->|one turn at a time| CLI
   CLI --> F --> C
   F --> M[(models: the local<br/>model and the frontier)]
   F --> S[(.storyboard/slug/<br/>brief and answers log)]
@@ -178,6 +181,11 @@ A front end that shows the plan before its accept reads
 by the revision it showed. [Its contract test](../test/contract/preview-json.test.ts) pins the
 fields.
 
+[Storyboard Studio](../apps/StoryboardStudio/README.md) is that front end for the Mac. It's a Swift
+package outside `src/`, so the rings and doors don't reach it and `pnpm check` doesn't build it. It
+runs the CLI and reads its JSON, and touches no session file itself. Its tests run the built CLI on
+scripted models, so a change to that JSON needs `apps/StoryboardStudio/scripts/test` as well.
+
 ## On disk
 
 All working files are in `.storyboard/<slug>/` in the project.
@@ -207,6 +215,7 @@ which test enforces each statement.
 | `lenses/` | Lens content: slots, question banks, rubrics |
 | `skills/`, `.claude-plugin/` | The Claude Code front end |
 | `bin/` | The `storyboard` command |
+| `apps/StoryboardStudio/` | The Mac front end, a Swift package with its own build and tests |
 | `rules/`, `rule-tests/` | The doors, and a fixture for each proving it fires |
 | `test/` | Tests across modules: `integration/`, `e2e/`, `contract/`, `helpers/`, `fixtures/` |
 | `docs/specs/` | The sketch, and specs as they're written |
