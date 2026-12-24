@@ -1,6 +1,6 @@
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -196,6 +196,75 @@ describe('session records', () => {
     expect(await store.publishSpec('New')).toMatchObject({ ok: false });
     expect(await read('spec.md')).toBe('Reviewed');
     expect(valueOf(await store.read('spec.md'))).toBe('Preview');
+  });
+});
+
+describe('a link in the session folder, as a project from somebody else could have (C4 (write-on-accept))', () => {
+  const PART = { concern: 'search', folder: 'docs/plans/search', plan: '# Search\n', sources: '# Sources\n' };
+  const WRITES: readonly (readonly [path: string, write: () => Promise<Read<unknown>>])[] = [
+    ['answers.jsonl', () => store.append(SESSION[0] as Entry)],
+    ['brief.md', () => store.render(briefOf(SESSION))],
+    ['draft/keyframes.md', () => store.stage(DRAFT)],
+    ...(['behavior.json', 'feedback.jsonl', 'pending.json', 'sources.md', 'spec.md'] as const).map(
+      (name) => [name, () => store.save(name, 'new\n')] as const,
+    ),
+    ['parts/search/keyframes.md', () => store.stagePart(PART, false)],
+    ['parts/search/sources.md', () => store.stagePart(PART, false)],
+  ];
+  const refused = { ok: false, problem: expect.stringContaining('not a link') };
+  let outside = '';
+
+  beforeEach(async () => {
+    outside = await mkdtemp(join(tmpdir(), 'storyboard-outside-'));
+    await writeFile(join(outside, 'mine.txt'), 'mine\n');
+  });
+
+  afterEach(async () => {
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  test.each(WRITES)('%s is never written through one', async (path, write) => {
+    const target = join(outside, 'mine.txt');
+    const file = join(project, '.storyboard/inkwell', path);
+    await mkdir(dirname(file), { recursive: true });
+    for (const make of [symlink, link]) {
+      await make(target, file);
+      if (!path.startsWith('parts/')) expect(await store.plain()).toEqual({ ok: false, problem: `${file} must be a plain file, not a link.` });
+      expect(await write()).toMatchObject(refused);
+      expect(await readFile(target, 'utf8')).toBe('mine\n');
+      await rm(file);
+    }
+    // A link to nothing would have made the file it names.
+    await symlink(join(outside, 'new.txt'), file);
+    expect(await write()).toMatchObject(refused);
+    expect(await readdir(outside)).toEqual(['mine.txt']);
+    await rm(file);
+    expect(await write()).toMatchObject({ ok: true });
+  });
+
+  test.each([
+    ['.storyboard', WRITES],
+    ['.storyboard/inkwell', WRITES],
+    ['.storyboard/inkwell/draft', WRITES.filter(([path]) => path.startsWith('draft/'))],
+    ['.storyboard/inkwell/parts', WRITES.filter(([path]) => path.startsWith('parts/'))],
+  ] as const)('nothing is written where %s leads', async (folder, writes) => {
+    await mkdir(dirname(join(project, folder)), { recursive: true });
+    await symlink(outside, join(project, folder));
+    for (const [, write] of writes) expect(await write()).toMatchObject(refused);
+    expect(writes.length).toBeGreaterThan(0);
+    expect(await readdir(outside)).toEqual(['mine.txt']);
+    if (!folder.endsWith('parts')) expect(await store.plain()).toEqual({ ok: false, problem: `${join(project, folder)} must be a plain folder, not a link.` });
+  });
+
+  test('a session with none is plain before its first write and after its last, and a part needs its project', async () => {
+    expect(await store.plain()).toEqual({ ok: true, value: undefined });
+    expect(await listing()).toEqual([]);
+    // All at once, as two commands on a new project could.
+    for (const wrote of await Promise.all(WRITES.map(([, write]) => write()))) expect(wrote).toMatchObject({ ok: true });
+    expect(await store.plain()).toEqual({ ok: true, value: undefined });
+    await expect(valueOf(openStore(join(project, 'gone'), 'inkwell')).stagePart(PART, false)).rejects.toThrow('ENOENT');
+    expect(await store.publishPart({ ...PART, folder: 'src/search' })).toEqual({ ok: false, problem: `There's no folder at ${join(project, 'src')}.` });
+    expect(await listing()).not.toContain('gone');
   });
 });
 

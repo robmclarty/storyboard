@@ -1,4 +1,4 @@
-import { appendFile, lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readLog, renderBrief, writeEntry, type Brief, type Entry, type Read } from './brief/index.js';
@@ -6,18 +6,30 @@ import { readLog, renderBrief, writeEntry, type Brief, type Entry, type Read } f
 // The store, the only module that writes files. During an interview it writes only inside the
 // session's folder, `.storyboard/<slug>/` in the project: the answers log, `brief.md` and the
 // staged draft. Only an acceptance can publish a plan, a part or a spec outside the
-// session. None may replace an existing file (C4 (write-on-accept)).
+// session. None may replace an existing file (C4 (write-on-accept)). A project can come from
+// somebody else, so a link in the session's folder is refused, since it could lead out of it.
 
 /** The plan's file name, staged and accepted alike. */
 const PLAN = 'keyframes.md';
 
+/** The folder every session's folder is in. */
+const HOME = '.storyboard';
+
+/** What a session's folder holds: the answers log, the brief and the folder a draft is staged in. */
+const LOG = 'answers.jsonl';
+const BRIEF = 'brief.md';
+const DRAFT = 'draft';
+
 /** Additional session records. Only feedback is a log, the others are current snapshots. */
-type RecordName = 'behavior.json' | 'sources.md' | 'feedback.jsonl' | 'pending.json' | 'spec.md';
+const RECORDS = ['behavior.json', 'sources.md', 'feedback.jsonl', 'pending.json', 'spec.md'] as const;
+type RecordName = (typeof RECORDS)[number];
 
 type Part = { readonly concern: string; readonly folder: string; readonly plan: string; readonly sources: string };
 
 /** A session's files on disk. Every call writes only the paths it names, and creates the folder it needs. */
 export type Store = {
+  /** Whether the session has only plain files and folders so far, asked before anything in it is read. It writes nothing. */
+  readonly plain: () => Promise<Read<void>>;
   /** Reads one session record, or the empty string before its first write. */
   readonly read: (name: RecordName) => Promise<Read<string>>;
   /** Appends feedback or replaces the current snapshot, preserving the caller's text exactly. */
@@ -86,16 +98,31 @@ const unlessMissing = async <T, U>(call: () => Promise<T>, missing: U): Promise<
   }
 };
 
-/** Create each permitted directory separately. A symlink is never a directory here. */
-const descend = async (root: string, names: readonly string[], create: boolean): Promise<string> => {
-  const [head, ...rest] = names;
-  if (head === undefined) return root;
-  if (!SLUG.test(head)) throw new Error('A plan folder must stay inside the project.');
-  const path = join(root, head);
+/** What the person hears when something else is where a plain file or folder has to be. */
+const notPlain = (path: string, kind: 'file' | 'folder'): string => `${path} must be a plain ${kind}, not a link.`;
+
+/** Why what's at `path` can't be used as a `kind`, or nothing when it can or there's nothing there. */
+const unusable = async (path: string, kind: 'file' | 'folder'): Promise<string | undefined> => {
   const found = await unlessMissing(() => lstat(path), undefined);
-  if (!found && create) await mkdir(path);
-  else if (!found?.isDirectory()) throw new Error(`Expected a directory without links at ${path}`);
-  return descend(path, rest, create);
+  const isPlain = kind === 'file' ? found?.isFile() && found.nlink === 1 : found?.isDirectory();
+  return found && !isPlain ? notPlain(path, kind) : undefined;
+};
+
+/** Create each permitted directory separately. A symlink is never a directory here. */
+const descend = async (root: string, names: readonly string[], create: boolean): Promise<Read<string>> => {
+  const [head, ...rest] = names;
+  if (head === undefined) return { ok: true, value: root };
+  if (!SLUG.test(head)) return { ok: false, problem: 'A plan folder must stay inside the project.' };
+  const path = join(root, head);
+  if (create) {
+    // Something there already is looked at next. It can be a folder that another command has just made.
+    await mkdir(path).catch((error: unknown) => {
+      if (codeOf(error) !== 'EEXIST') throw error;
+    });
+  }
+  const found = await unlessMissing(() => lstat(path), undefined);
+  if (!found) return { ok: false, problem: `There's no folder at ${path}.` };
+  return found.isDirectory() ? descend(path, rest, create) : { ok: false, problem: notPlain(path, 'folder') };
 };
 
 /** Keep the local plan and its evidence together. An accept never refreshes the preview. */
@@ -104,18 +131,18 @@ const stagePart = async (project: string, slug: string, part: Part, accept: bool
   if (await unlessMissing(() => lstat(target), undefined)) {
     return { ok: false, problem: `A plan already exists at ${target}.` };
   }
-  const dir = await descend(project, ['.storyboard', slug, 'parts', part.concern], true);
-  const files = [[PLAN, part.plan], ['sources.md', part.sources]] as const;
-  const snapshots = await Promise.all(files.map(async ([name, text]) => {
-    const path = join(dir, name);
-    const found = await unlessMissing(() => lstat(path), undefined);
-    if (found && (!found.isFile() || found.nlink !== 1)) throw new Error(`Expected a file without links at ${path}`);
-    if (accept) return found !== undefined && (await readFile(path, 'utf8')) === text;
+  const dir = await descend(project, [HOME, slug, 'parts', part.concern], true);
+  if (!dir.ok) return dir;
+  const files = [[join(dir.value, PLAN), part.plan], [join(dir.value, 'sources.md'), part.sources]] as const;
+  const problem = (await Promise.all(files.map(([path]) => unusable(path, 'file')))).find((found) => found !== undefined);
+  if (problem !== undefined) return { ok: false, problem };
+  const snapshots = await Promise.all(files.map(async ([path, text]) => {
+    if (accept) return (await unlessMissing(() => readFile(path, 'utf8'), undefined)) === text;
     await writeFile(path, text);
     return true;
   }));
   return snapshots.every(Boolean)
-    ? { ok: true, value: dir }
+    ? dir
     : { ok: false, problem: 'Preview this part with the same sources, scope and purpose before accepting it.' };
 };
 
@@ -127,31 +154,42 @@ export const openStore = (project: string, slug: string): Read<Store> => {
   if (!SLUG.test(slug)) {
     return { ok: false, problem: `the slug ${JSON.stringify(slug)} can't name a session: it must be one name, with no slashes` };
   }
-  const dir = join(project, '.storyboard', slug);
-  const log = join(dir, 'answers.jsonl');
-  const draft = join(dir, 'draft');
+  const dir = join(project, HOME, slug);
+  const log = join(dir, LOG);
+  const draft = join(dir, DRAFT);
 
-  /** Creates the session's folder, refusing when the project's isn't there, so nothing else is created. */
-  const create = async (): Promise<Read<void>> => {
+  /**
+   * Writes one of the session's files, in the session's folder or one inside it, and creates the folders it needs. It
+   * refuses when the project's isn't there, so nothing else is created, and at a link, so what that names stays as it was.
+   */
+  const write = async (inside: readonly string[], name: string, text: string, flag: 'a' | 'w' = 'w'): Promise<Read<void>> => {
     const found = await unlessMissing(() => stat(project), undefined);
     if (found?.isDirectory() !== true) {
       return { ok: false, problem: `the project folder ${project} isn't there` };
     }
-    await mkdir(dir, { recursive: true });
+    const folder = await descend(project, [HOME, slug, ...inside], true);
+    if (!folder.ok) return folder;
+    const path = join(folder.value, name);
+    const problem = await unusable(path, 'file');
+    if (problem !== undefined) return { ok: false, problem };
+    await writeFile(path, text, { flag });
     return DONE;
   };
 
   return {
     ok: true,
     value: {
-      read: async (name) => ({ ok: true, value: await unlessMissing(() => readFile(join(dir, name), 'utf8'), '') }),
-      save: async (name, text) => {
-        const created = await create();
-        if (created.ok) {
-          await writeFile(join(dir, name), text, { flag: name === 'feedback.jsonl' ? 'a' : 'w' });
+      plain: async () => {
+        const inside = [LOG, BRIEF, ...RECORDS, join(DRAFT, PLAN)].map((name) => [join(dir, name), 'file'] as const);
+        // The folders first, since a path past a link leads somewhere else.
+        for (const [path, kind] of [[join(project, HOME), 'folder'], [dir, 'folder'], [draft, 'folder'], ...inside] as const) {
+          const problem = await unusable(path, kind);
+          if (problem !== undefined) return { ok: false, problem };
         }
-        return created;
+        return DONE;
       },
+      read: async (name) => ({ ok: true, value: await unlessMissing(() => readFile(join(dir, name), 'utf8'), '') }),
+      save: (name, text) => write([], name, text, name === 'feedback.jsonl' ? 'a' : 'w'),
       load: async () => {
         const text = await unlessMissing(() => readFile(log, 'utf8'), '');
         return readLog(text);
@@ -162,30 +200,12 @@ export const openStore = (project: string, slug: string): Read<Store> => {
       },
       append: async (entry) => {
         const line = writeEntry(entry);
-        if (!line.ok) {
-          return line;
-        }
-        const created = await create();
-        if (created.ok) {
-          await appendFile(log, line.value);
-        }
-        return created;
+        return line.ok ? write([], LOG, line.value, 'a') : line;
       },
-      render: async (brief) => {
-        const created = await create();
-        if (created.ok) {
-          await writeFile(join(dir, 'brief.md'), renderBrief(brief));
-        }
-        return created;
-      },
+      render: (brief) => write([], BRIEF, renderBrief(brief)),
       stage: async (text) => {
-        const created = await create();
-        if (!created.ok) {
-          return created;
-        }
-        await mkdir(draft, { recursive: true });
-        await writeFile(join(draft, PLAN), text);
-        return { ok: true, value: draft };
+        const written = await write([DRAFT], PLAN, text);
+        return written.ok ? { ok: true, value: draft } : written;
       },
       staged: draft,
       preview: async (expected) => {
@@ -220,7 +240,8 @@ export const openStore = (project: string, slug: string): Read<Store> => {
           return { ok: false, problem: 'A part needs an existing source folder or a named concern.' };
         }
         const destination = await descend(project, folder.split('/'), shared);
-        const target = join(destination, PLAN);
+        if (!destination.ok) return destination;
+        const target = join(destination.value, PLAN);
         try {
           await writeFile(target, plan, { flag: 'wx' });
           return { ok: true, value: target };

@@ -451,6 +451,10 @@ export const loadSession = async (request: Pick<Request, 'project' | 'slug'>): P
   if (!store.ok) {
     return store;
   }
+  const plain = await store.value.plain();
+  if (!plain.ok) {
+    return plain;
+  }
   const entries = await store.value.load();
   if (!entries.ok) {
     return fromFile('answers.jsonl', entries);

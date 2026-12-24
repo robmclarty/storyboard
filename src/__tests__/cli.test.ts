@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -110,6 +110,24 @@ describe('run', () => {
     expect(stdout).toBe('');
     expect(stderr).toContain('unknown argument "interview"');
   });
+});
+
+test.each([
+  ['turn', 'inkwell', '--json'], ['turn', 'inkwell', '--accept'], ['status', 'inkwell'], ['rate', '4', 'inkwell'], ['preview', 'inkwell', '--json'], ['spec', 'inkwell'],
+])('%s stops at a link among the session files, before it reads or writes one', async (...argv) => {
+  const folder = join(cwd, '.storyboard/inkwell');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(cwd, 'mine.txt'), 'mine\n');
+  for (const name of ['answers.jsonl', 'brief.md']) {
+    await symlink(join(cwd, 'mine.txt'), join(folder, name));
+    const problem = `${join(folder, name)} must be a plain file, not a link.`;
+    const { code, stdout, stderr } = await capture(argv);
+    expect({ code, stderr }).toEqual({ code: 2, stderr: `storyboard: ${problem}\n` });
+    expect(stdout).toBe(argv.includes('--json') ? `${JSON.stringify({ kind: 'error', problem })}\n` : '');
+    await rm(join(folder, name));
+  }
+  expect(await readFile(join(cwd, 'mine.txt'), 'utf8')).toBe('mine\n');
+  expect((await readdir(cwd, { recursive: true })).toSorted()).toEqual(['.storyboard', '.storyboard/inkwell', 'mine.txt']);
 });
 
 describe('storyboard turn', () => {
