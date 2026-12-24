@@ -1,0 +1,96 @@
+{
+  "format": "storyboard.review/1",
+  "project": {
+    "id": "trail-journal",
+    "title": "Trail Journal",
+    "goal": "Solo hikers leave voice notes along a trail and hear them again when they return to the same spot.",
+    "budget": "Two Saturdays"
+  },
+  "source": {
+    "file": "keyframes.md",
+    "sha256": "96a274c659a54992da1ecfc93f9cd80a8b52d53faee2e113db16059d622f8eba"
+  },
+  "constraints": [
+    {
+      "id": "C1",
+      "text": "Never share the hiker’s location."
+    },
+    {
+      "id": "C2",
+      "text": "Never interrupt a hike with a notification."
+    }
+  ],
+  "frames": [
+    {
+      "id": "brief",
+      "title": "Agree on the brief",
+      "decision": "Do we agree on the goal and constraints?",
+      "proof": "Solo hikers leave voice notes along a trail and hear them again when they return to the same spot.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "id": "scenario-return",
+      "title": "Return",
+      "decision": "Does the demonstration match S1 under the agreed constraints?",
+      "proof": "A hiker finds a note again with their phone in their pocket.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "S1"
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review the result",
+      "decision": "Does the result meet the goal within all constraints?",
+      "proof": "Demonstrate the result and check each constraint against the evidence.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "C1",
+        "C2"
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "gap-scenario-return",
+      "from": "brief",
+      "to": "scenario-return",
+      "delegate": "Choose how to build and demonstrate “Return”.",
+      "limits": "Keep every constraint in the plan. Stop at the next milestone for a person’s review.",
+      "steps": [
+        {
+          "id": "prepare-scenario-return",
+          "title": "Prepare the scenario"
+        },
+        {
+          "id": "show-scenario-return",
+          "title": "Demonstrate the expected outcome"
+        }
+      ]
+    },
+    {
+      "id": "gap-review",
+      "from": "scenario-return",
+      "to": "review",
+      "delegate": "Choose how to demonstrate the complete result.",
+      "limits": "Keep every constraint in the plan. Stop at the next milestone for a person’s review.",
+      "steps": [
+        {
+          "id": "prepare-review",
+          "title": "Gather evidence for each constraint"
+        },
+        {
+          "id": "show-review",
+          "title": "Demonstrate the complete result"
+        }
+      ]
+    }
+  ]
+}

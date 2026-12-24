@@ -1,0 +1,132 @@
+{
+  "format": "storyboard.review/1",
+  "project": {
+    "id": "trail-journal",
+    "title": "Trail Journal",
+    "goal": "Solo hikers leave voice notes along a trail and hear them again when they return to the same spot.",
+    "budget": "Two Saturdays"
+  },
+  "source": {
+    "file": "keyframes.md",
+    "sha256": "96a274c659a54992da1ecfc93f9cd80a8b52d53faee2e113db16059d622f8eba"
+  },
+  "constraints": [
+    {
+      "id": "C1",
+      "text": "Never share the hiker’s location."
+    },
+    {
+      "id": "C2",
+      "text": "Never interrupt a hike with a notification."
+    }
+  ],
+  "frames": [
+    {
+      "id": "brief",
+      "title": "Agree on the walk",
+      "decision": "Is one return walk enough for this version?",
+      "proof": "Show the route and the two Saturday schedule.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "S1",
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "id": "capture",
+      "title": "Save a voice note",
+      "decision": "Can a hiker save a note privately?",
+      "proof": "Record offline and play the note after restarting.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "C1",
+        "S1"
+      ]
+    },
+    {
+      "id": "return",
+      "title": "Hear the note again",
+      "decision": "Does the right note play at the same spot?",
+      "proof": "Walk back with the phone in a pocket and listen.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "S1",
+        "C2"
+      ]
+    },
+    {
+      "id": "accept",
+      "title": "Review the walk",
+      "decision": "Does the whole walk meet both limits?",
+      "proof": "Repeat the walk offline and inspect notification and location use.",
+      "gate": "human",
+      "fixed": true,
+      "refs": [
+        "S1",
+        "C1",
+        "C2"
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "record",
+      "from": "brief",
+      "to": "capture",
+      "delegate": "Choose the recording and storage format.",
+      "limits": "Keep locations on the phone.",
+      "steps": [
+        {
+          "id": "record-note",
+          "title": "Record a voice note"
+        },
+        {
+          "id": "keep-note",
+          "title": "Save the note locally"
+        }
+      ]
+    },
+    {
+      "id": "revisit",
+      "from": "capture",
+      "to": "return",
+      "delegate": "Choose the matching distance and playback order.",
+      "limits": "Use local data and send no notifications.",
+      "steps": [
+        {
+          "id": "match-spot",
+          "title": "Match the spot"
+        },
+        {
+          "id": "choose-note",
+          "title": "Choose the nearest note"
+        },
+        {
+          "id": "hear-note",
+          "title": "Play the note"
+        }
+      ]
+    },
+    {
+      "id": "verify",
+      "from": "return",
+      "to": "accept",
+      "delegate": "Choose the test route.",
+      "limits": "Stay within two Saturdays.",
+      "steps": [
+        {
+          "id": "repeat-walk",
+          "title": "Repeat the walk"
+        },
+        {
+          "id": "review-limits",
+          "title": "Check both limits"
+        }
+      ]
+    }
+  ]
+}

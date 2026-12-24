@@ -1,0 +1,12 @@
+{
+  "kind": "preview",
+  "text": "# Trail Journal\n\n## Intent\n\nSolo hikers leave voice notes along a trail and hear them again when they return to the same spot. The first version has a budget of two Saturdays.\n\n## Constraints\n\n- **C1 (location)**: Never share the hiker’s location.\n  - held-by: review\n- **C2 (quiet)**: Never interrupt a hike with a notification.\n  - held-by: review\n\n## Scenarios\n\n- **S1 (return)**: A hiker finds a note again with their phone in their pocket.\n  - held-by: review\n",
+  "path": "/TrailJournal/keyframes.md",
+  "exists": false,
+  "revision": "96a274c659a54992da1ecfc93f9cd80a8b52d53faee2e113db16059d622f8eba",
+  "check": {
+    "verdict": "passed",
+    "problem": null,
+    "findings": []
+  }
+}
