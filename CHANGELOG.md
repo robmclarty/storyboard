@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.4.3 — 2026-12-26
+
+`storyboard part` now tells you how to bring a part's plan under your project's own `keyframes check`.
+
+### Changed
+
+- Storyboard checks plans with keyframes 0.5.1, up from 0.3.0. This version follows the Map in the root `keyframes.md` to the plans of a project's parts. The keyframes text storyboard gives a project's agents comes from it too.
+
+### Fixed
+
+- `keyframes check` run at a project's root never read a part storyboard wrote, so it passed whatever the part said. Where the Map already led to a folder beside the part, it warned `orphan-plan` instead. `storyboard part` now gives the Map entry to add to `keyframes.md`, in the preview and after `--accept`. Storyboard still doesn't edit the root for you.
+- Adding that entry word for word doesn't stop you drafting another part or a spec. `storyboard preview` of the accepted plan, and the export for Runciter, do still say that `keyframes.md` has changed.
+
 ## v0.4.2 — 2026-12-24
 
 Storyboard doesn't read or write through a link in a session's folder.
